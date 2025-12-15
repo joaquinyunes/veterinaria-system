@@ -1,0 +1,5027 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+.gitignore
+config/db.ts
+package.json
+src/config/db.ts
+src/controllers/appointment.controller.ts
+src/controllers/diagnosis.controller.ts
+src/controllers/mascotaController.ts
+src/controllers/medication.controller.ts
+src/controllers/notification.controller.ts
+src/controllers/userController.ts
+src/controllers/vaccine.controller.ts
+src/controllers/weight.controller.ts
+src/middlewares/verifyToken.ts
+src/models/appointment.model.ts
+src/models/diagnosis.model.ts
+src/models/mascotaDelUsuario.model.ts
+src/models/medication.model.ts
+src/models/notification.model.ts
+src/models/usuario.model.ts
+src/models/vaccine.model.ts
+src/models/weight.model.ts
+src/routes/appointment.routes.ts
+src/routes/client.routes.ts
+src/routes/diagnosis.routes.ts
+src/routes/mascotas.routes.ts
+src/routes/medication.routes.ts
+src/routes/notification.routes.ts
+src/routes/weight.routes.ts
+src/server.ts
+src/services/email.services.ts
+tsconfig.json
+vetfront/.gitignore
+vetfront/app/admin/dashboard/page.tsx
+vetfront/app/admin/layout.tsx
+vetfront/app/admin/notificaciones/page.tsx
+vetfront/app/admin/turnos/page.tsx
+vetfront/app/articulos/page.tsx
+vetfront/app/emergencias/page.tsx
+vetfront/app/evaluar/page.tsx
+vetfront/app/favicon.ico
+vetfront/app/globals.css
+vetfront/app/layout.tsx
+vetfront/app/login/page.tsx
+vetfront/app/mascotas/[id]/medicacion/page.tsx
+vetfront/app/mascotas/[id]/peso/page.tsx
+vetfront/app/mascotas/page.tsx
+vetfront/app/mascotas/register/page.tsx
+vetfront/app/notificaciones/page.tsx
+vetfront/app/page.tsx
+vetfront/app/razas/page.tsx
+vetfront/app/register/page.tsx
+vetfront/app/turnos/page.tsx
+vetfront/app/turnos/reservar/page.tsx
+vetfront/app/vacunas/page.tsx
+vetfront/components/header.tsx
+vetfront/eslint.config.mjs
+vetfront/next.config.ts
+vetfront/package.json
+vetfront/postcss.config.mjs
+vetfront/public/file.svg
+vetfront/public/globe.svg
+vetfront/public/next.svg
+vetfront/public/vercel.svg
+vetfront/public/window.svg
+vetfront/README.md
+vetfront/tsconfig.json
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="src/controllers/diagnosis.controller.ts">
+import { Request, Response } from "express";
+import Diagnosis from "../models/diagnosis.model";
+import { AuthenticatedRequest } from "../middlewares/verifyToken";
+// Asegúrate de importar el modelo de Mascota correctamente según como lo tengas (Mascota o mascotaDelUsuarioModel)
+import Mascota from "../models/mascotaDelUsuario.model";
+
+// Crear un nuevo diagnóstico
+export const createDiagnosis = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
+  try {
+    const { petId, weight, symptoms, diagnosis, treatmentNotes } = req.body;
+
+    // Obtenemos el nombre del veterinario del token (asumiendo que es admin)
+    const vetName = req.user?.name || "Veterinario";
+
+    // 1. Crear el diagnóstico
+    const newDiagnosis = new Diagnosis({
+      pet: petId,
+      vetName,
+      weight,
+      symptoms,
+      diagnosis,
+      treatmentNotes,
+      date: new Date(),
+    });
+    await newDiagnosis.save();
+
+    // 2. IMPORTANTE: Actualizar el peso en la ficha de la mascota para que siempre tenga el último
+    // Asegúrate de que el campo de peso en el modelo Mascota sea 'peso'
+    await Mascota.findByIdAndUpdate(petId, { peso: weight });
+
+    res.status(201).json({
+      message: "Diagnóstico guardado correctamente",
+      diagnosis: newDiagnosis,
+    });
+  } catch (error) {
+    console.error("Error al crear diagnóstico:", error);
+    res.status(500).json({ message: "Error interno del servidor" });
+  }
+};
+
+// Obtener el historial completo de una mascota
+export const getPetHistory = async (req: Request, res: Response) => {
+  try {
+    const { petId } = req.params;
+    // Buscamos diagnósticos y los ordenamos del más reciente al más antiguo
+    const history = await Diagnosis.find({ pet: petId }).sort({ date: -1 });
+    res.status(200).json(history);
+  } catch (error) {
+    console.error("Error al obtener historial:", error);
+    res.status(500).json({ message: "Error al obtener el historial" });
+  }
+};
+</file>
+
+<file path="src/controllers/mascotaController.ts">
+import { Response } from "express";
+import { AuthenticatedRequest } from "../middlewares/verifyToken";
+import mascotaDelUsuarioModel from "../models/mascotaDelUsuario.model";
+
+export const registerMascota = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
+  try {
+    const { nombre, edad, raza, peso, especie } = req.body;
+
+    const newMascota = await mascotaDelUsuarioModel.create({
+      duenio: req.user?.id,
+      nombre,
+      edad,
+      raza,
+      peso,
+      especie,
+    });
+
+    res.status(201).json({
+      message: "Mascota registrada correctamente",
+      mascota: newMascota,
+    });
+  } catch (error) {
+    console.error("Error registrando mascota:", error);
+    return res.status(500).json({ message: "Error interno del servidor" });
+  }
+};
+
+export const getMascotasByUser = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
+  try {
+    const mascotas = await mascotaDelUsuarioModel.find({
+      duenio: req.user?.id,
+    });
+
+    res.status(200).json({ mascotas });
+  } catch (error) {
+    console.error("Error obteniendo mascotas del usuario:", error);
+    return res.status(500).json({ message: "Error interno del servidor" });
+  }
+};
+
+export const getMascotaById = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
+  try {
+    const mascota = await mascotaDelUsuarioModel.findOne({
+      _id: req.params.id,
+      duenio: req.user?.id,
+    });
+
+    if (!mascota) {
+      return res.status(404).json({ message: "Mascota no encontrada" });
+    }
+
+    res.status(200).json({ mascota });
+  } catch (error) {
+    console.error("Error obteniendo mascota:", error);
+    return res.status(500).json({ message: "Error interno del servidor" });
+  }
+};
+
+export const updateMascota = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
+  try {
+    const mascota = await mascotaDelUsuarioModel.findOneAndUpdate(
+      { _id: req.params.id, duenio: req.user?.id },
+      req.body,
+      { new: true }
+    );
+
+    if (!mascota) {
+      return res
+        .status(404)
+        .json({ message: "Mascota no encontrada o no autorizada" });
+    }
+
+    res.status(200).json({
+      message: "Mascota actualizada correctamente",
+      mascota,
+    });
+  } catch (error) {
+    console.error("Error actualizando mascota:", error);
+    return res.status(500).json({ message: "Error interno del servidor" });
+  }
+};
+
+export const deleteMascota = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
+  try {
+    const deleted = await mascotaDelUsuarioModel.findOneAndDelete({
+      _id: req.params.id,
+      duenio: req.user?.id,
+    });
+
+    if (!deleted) {
+      return res
+        .status(404)
+        .json({ message: "Mascota no encontrada o no autorizada" });
+    }
+
+    res.status(200).json({
+      message: "Mascota eliminada correctamente",
+    });
+  } catch (error) {
+    console.error("Error eliminando mascota:", error);
+    return res.status(500).json({ message: "Error interno del servidor" });
+  }
+};
+</file>
+
+<file path="src/models/diagnosis.model.ts">
+import { Schema, model, Document, Types } from "mongoose";
+
+export interface IDiagnosis extends Document {
+  pet: Types.ObjectId;
+  appointment?: Types.ObjectId; // Opcional, si proviene de una cita
+  vetName: string; // Nombre del veterinario que atiende
+  date: Date;
+  weight: number; // El peso registrado en ESTA consulta
+  symptoms: string;
+  diagnosis: string;
+  treatmentNotes: string; // Medicación recetada y pasos a seguir
+}
+
+const diagnosisSchema = new Schema<IDiagnosis>(
+  {
+    pet: { type: Schema.Types.ObjectId, ref: "Mascota", required: true },
+    appointment: { type: Schema.Types.ObjectId, ref: "Appointment" },
+    vetName: { type: String, required: true },
+    date: { type: Date, default: Date.now },
+    weight: { type: Number, required: true }, // Peso obligatorio en diagnóstico
+    symptoms: { type: String, required: true },
+    diagnosis: { type: String, required: true },
+    treatmentNotes: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+
+export default model<IDiagnosis>("Diagnosis", diagnosisSchema);
+</file>
+
+<file path="src/models/mascotaDelUsuario.model.ts">
+import { Schema, model } from "mongoose";
+
+const Mascota = new Schema({
+    duenio : { type: Schema.Types.ObjectId, ref: "User", required: true },
+    nombre: { type: String, required: true },
+    especie: { type: String, required: false },
+    raza: { type: String, required: true },
+    edad: { type: Number, required: true },
+    peso: { type: Number, required: true },
+    historialMedico: { type: String, required: false },
+});
+
+export default model("Mascota", Mascota);
+</file>
+
+<file path="src/models/usuario.model.ts">
+import mongoose, { Schema } from "mongoose";
+
+const User = new Schema({
+  name: { type: String, required: true },
+  email: { type: String, required: true, unique: true },
+  password: { type: String, required: true },
+  role: { type: String, enum: ["client", "admin"], default: "client" },
+  
+},
+  {
+    timestamps: true, // dice la fehca de creacion y actualizacion
+  }
+);
+
+export default mongoose.model("User", User);
+</file>
+
+<file path="src/routes/diagnosis.routes.ts">
+import { Router } from "express";
+import {
+  createDiagnosis,
+  getPetHistory,
+} from "../controllers/diagnosis.controller";
+import { verifyToken, isAdmin } from "../middlewares/verifyToken";
+
+const router = Router();
+
+// Crear diagnóstico (Solo veterinarios/admin)
+router.post("/", verifyToken, isAdmin, createDiagnosis);
+
+// Ver historial (Veterinarios y también el dueño podrían verlo, por ahora lo dejamos abierto a usuarios logueados)
+router.get("/history/:petId", verifyToken, getPetHistory);
+
+export default router;
+</file>
+
+<file path="vetfront/app/admin/dashboard/page.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+
+export default function AdminDashboardPage() {
+  const router = useRouter();
+  const [admin, setAdmin] = useState<any>(null);
+
+  useEffect(() => {
+    // Verificamos si es admin (esto dependerá de cómo Naza maneje roles)
+    // Por ahora, usamos la misma lógica de token
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("token");
+      const userData = localStorage.getItem("user");
+
+      if (!token || !userData) {
+        router.push("/login");
+      } else {
+        setAdmin(JSON.parse(userData));
+      }
+    }
+  }, []);
+
+  if (!admin)
+    return (
+      <div className="p-10 text-center">Cargando panel veterinario... 🏥</div>
+    );
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-7xl mx-auto">
+        {/* HEADER ADMIN */}
+        <div className="mb-8 flex justify-between items-end bg-white p-6 rounded-xl shadow-sm border-l-4 border-indigo-600">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-800">
+              Panel Veterinario 👨‍⚕️
+            </h1>
+            <p className="text-gray-500 mt-1">
+              Bienvenido, Dr/a.{" "}
+              <span className="font-semibold text-indigo-600">
+                {admin.name}
+              </span>
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm text-gray-400">Fecha de hoy</p>
+            <p className="text-lg font-bold text-gray-700">
+              {new Date().toLocaleDateString()}
+            </p>
+          </div>
+        </div>
+
+        {/* TUS MÓDULOS (Como Admin) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {/* MÓDULO 1: AGENDA DE TURNOS (Tu Back) */}
+          <Link href="/admin/turnos" className="group">
+            <div className="bg-white p-8 rounded-2xl shadow hover:shadow-lg transition-all border border-gray-200 hover:border-indigo-500 cursor-pointer h-full">
+              <div className="w-14 h-14 bg-indigo-100 text-indigo-600 rounded-xl flex items-center justify-center text-3xl mb-6 group-hover:scale-110 transition-transform">
+                📅
+              </div>
+              <h3 className="text-2xl font-bold text-gray-800 mb-2">
+                Agenda de Turnos
+              </h3>
+              <p className="text-gray-500">
+                Ver todos los turnos programados, confirmar pendientes y
+                gestionar la agenda diaria.
+              </p>
+              <div className="mt-6 flex items-center text-indigo-600 font-semibold">
+                Ver Agenda Completa &rarr;
+              </div>
+            </div>
+          </Link>
+
+          {/* MÓDULO 2: GESTIÓN DE NOTIFICACIONES */}
+          <Link href="/admin/notificaciones" className="group">
+            <div className="bg-white p-8 rounded-2xl shadow hover:shadow-lg transition-all border border-gray-200 hover:border-orange-500 cursor-pointer h-full">
+              <div className="w-14 h-14 bg-orange-100 text-orange-600 rounded-xl flex items-center justify-center text-3xl mb-6 group-hover:scale-110 transition-transform">
+                📢
+              </div>
+              <h3 className="text-2xl font-bold text-gray-800 mb-2">
+                Avisos del Sistema
+              </h3>
+              <p className="text-gray-500">
+                Gestionar notificaciones enviadas a clientes y alertas del
+                sistema.
+              </p>
+              <div className="mt-6 flex items-center text-orange-600 font-semibold">
+                Gestionar Avisos &rarr;
+              </div>
+            </div>
+          </Link>
+
+          {/* MÓDULO 3: PACIENTES (De Naza, pero el Admin los ve todos) */}
+          <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 opacity-75">
+            <div className="w-14 h-14 bg-gray-100 text-gray-500 rounded-xl flex items-center justify-center text-3xl mb-6">
+              🐶
+            </div>
+            <h3 className="text-2xl font-bold text-gray-800 mb-2">Pacientes</h3>
+            <p className="text-gray-500">
+              (Módulo de Naza: Listado completo de historias clínicas).
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/admin/notificaciones/page.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function AdminNotificacionesPage() {
+  const router = useRouter();
+
+  // Estados para el formulario
+  const [clients, setClients] = useState<any[]>([]); // Lista de clientes
+  const [selectedClient, setSelectedClient] = useState(""); // ID seleccionado
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  // 1. Cargar la lista de clientes al entrar
+  useEffect(() => {
+    const fetchClients = async () => {
+      const token = localStorage.getItem("token");
+      if (!token) return;
+
+      try {
+        const res = await fetch("http://localhost:4000/client/all", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setClients(data);
+        }
+      } catch (error) {
+        console.error("Error cargando clientes:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchClients();
+  }, []);
+
+  // 2. Manejar el envío REAL
+  const handleSend = async (e: any) => {
+    e.preventDefault();
+    if (!selectedClient) return alert("Por favor selecciona un destinatario");
+
+    const token = localStorage.getItem("token");
+    setLoading(true);
+
+    try {
+      const res = await fetch(
+        "http://localhost:4000/client/notifications/admin/send",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            clientId: selectedClient,
+            title: title,
+            message: message,
+          }),
+        }
+      );
+
+      if (res.ok) {
+        alert("✅ ¡Notificación enviada con éxito!");
+        // Limpiar form
+        setTitle("");
+        setMessage("");
+        setSelectedClient("");
+      } else {
+        alert("❌ Error al enviar");
+      }
+    } catch (error) {
+      console.error(error);
+      alert("Error de conexión");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-8">
+      <div className="max-w-4xl mx-auto">
+        <div className="mb-8">
+          <button
+            onClick={() => router.back()}
+            className="text-slate-400 hover:text-slate-600 mb-2"
+          >
+            ← Volver
+          </button>
+          <h1 className="text-3xl font-bold text-slate-800">
+            Gestor de Avisos 📢
+          </h1>
+          <p className="text-slate-500">
+            Envía notificaciones importantes a tus clientes.
+          </p>
+        </div>
+
+        <div className="bg-white p-8 rounded-xl shadow-sm border border-slate-200">
+          <h2 className="text-xl font-bold text-gray-800 mb-6">
+            Redactar Nuevo Aviso
+          </h2>
+
+          <form className="space-y-6" onSubmit={handleSend}>
+            {/* SELECTOR DE CLIENTES (YA NO ES UN INPUT VACÍO) */}
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Destinatario
+              </label>
+              <select
+                className="w-full border p-3 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white text-gray-700"
+                value={selectedClient}
+                onChange={(e) => setSelectedClient(e.target.value)}
+                required
+              >
+                <option value="">-- Selecciona un cliente --</option>
+                {loading ? (
+                  <option disabled>Cargando clientes...</option>
+                ) : (
+                  clients.map((client) => (
+                    <option key={client._id} value={client._id}>
+                      {client.name} ({client.email})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Título
+              </label>
+              <input
+                type="text"
+                className="w-full border p-3 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none text-gray-800"
+                placeholder="Ej: Recordatorio de Vacunación"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Mensaje
+              </label>
+              <textarea
+                className="w-full border p-3 rounded-lg h-32 focus:ring-2 focus:ring-orange-500 outline-none text-gray-800"
+                placeholder="Escribe el mensaje para el cliente..."
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                required
+              ></textarea>
+            </div>
+
+            <button
+              type="submit"
+              className="bg-orange-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-orange-700 transition-colors w-full sm:w-auto"
+            >
+              Enviar Notificación
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="src/controllers/medication.controller.ts">
+import { Request, Response } from "express";
+import Medication from "../models/medication.model";
+
+// 1. AGREGAR MEDICACIÓN
+export const addMedication = async (req: Request, res: Response) => {
+  try {
+    const { petId, name, dosage, frequency, start } = req.body;
+
+    if (!petId || !name || !frequency) {
+      return res.status(400).json({ message: "Faltan datos obligatorios" });
+    }
+
+    // La primera dosis es la fecha de inicio
+    const nextDose = new Date(start || Date.now());
+
+    const newMed = new Medication({
+      pet: petId,
+      name,
+      dosage,
+      frequency,
+      nextDose,
+    });
+
+    await newMed.save();
+    res.status(201).json(newMed);
+  } catch (error) {
+    res.status(500).json({ message: "Error al guardar medicación" });
+  }
+};
+
+// 2. LISTAR MEDICACIONES DE UNA MASCOTA
+export const getMedications = async (req: Request, res: Response) => {
+  try {
+    const { petId } = req.params;
+    // Solo traemos las activas y las ordenamos por la que toca más pronto
+    const meds = await Medication.find({ pet: petId, active: true }).sort({
+      nextDose: 1,
+    });
+    res.json(meds);
+  } catch (error) {
+    res.status(500).json({ message: "Error al obtener medicaciones" });
+  }
+};
+
+// 3. MARCAR COMO TOMADA (Calcula la siguiente)
+export const markAsTaken = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const med = await Medication.findById(id);
+
+    if (!med) return res.status(404).json({ message: "No encontrada" });
+
+    // CALCULAR PRÓXIMA: Hora actual + frecuencia en horas
+    const now = new Date();
+    med.nextDose = new Date(now.getTime() + med.frequency * 60 * 60 * 1000);
+
+    await med.save();
+    res.json(med);
+  } catch (error) {
+    res.status(500).json({ message: "Error al actualizar dosis" });
+  }
+};
+</file>
+
+<file path="src/controllers/userController.ts">
+import { Request, Response } from "express";
+import User from "../models/usuario.model"; // Asegúrate que el archivo se llame usuario.model.ts
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const JWT_SECRET = process.env.JWT_SECRET || "nznznz123";
+
+// Registro
+export const registerClient = async (req: Request, res: Response) => {
+  try {
+    const { name, email, password } = req.body;
+
+    // Validación básica
+    if (!name || !email || !password) {
+      return res
+        .status(400)
+        .json({ message: "Todos los campos son obligatorios" });
+    }
+
+    // Verificar si ya existe
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      return res.status(400).json({ message: "El email ya está registrado" });
+    }
+
+    // Encriptar contraseña
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    // Crear usuario
+    const newUser = await User.create({
+      name,
+      email,
+      password: hashedPassword,
+      role: "client",
+    });
+
+    // Crear Token
+    const token = jwt.sign(
+      {
+        id: newUser._id,
+        email: newUser.email,
+        role: newUser.role,
+      },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    res.status(201).json({
+      message: "Usuario registrado correctamente",
+      token,
+      user: {
+        id: newUser._id,
+        name: newUser.name,
+        email: newUser.email,
+        role: newUser.role,
+      },
+    });
+  } catch (error) {
+    console.error("Error en registro:", error);
+    res.status(500).json({ message: "Error interno del servidor" });
+  }
+};
+
+// Login
+export const loginClient = async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body;
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(400).json({ message: "Usuario no encontrado" });
+    }
+
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      return res.status(401).json({ message: "Credenciales inválidas" });
+    }
+
+    const token = jwt.sign(
+      {
+        id: user._id,
+        email: user.email,
+        role: user.role || "client",
+      },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    res.status(200).json({
+      message: "Login exitoso",
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    console.error("Error en login:", error);
+    res.status(500).json({ message: "Error interno del servidor" });
+  }
+};
+
+// Perfil
+export const getClientProfile = async (req: Request | any, res: Response) => {
+  try {
+    const clientId = req.user?.id;
+    const user = await User.findById(clientId).select("-password");
+    if (!user) {
+      return res.status(404).json({ message: "Usuario no encontrado" });
+    }
+    res.status(200).json({ user });
+  } catch (error) {
+    res.status(500).json({ message: "Error interno" });
+  }
+};
+
+// Listar todos (Para el Admin)
+export const getAllClients = async (req: Request, res: Response) => {
+  try {
+    const clients = await User.find({ role: "client" }).select(
+      "name email _id"
+    );
+    res.json(clients);
+  } catch (error) {
+    res.status(500).json({ message: "Error al cargar clientes" });
+  }
+};
+</file>
+
+<file path="src/controllers/vaccine.controller.ts">
+import vaccineModel from "../models/vaccine.model";
+import { Request, Response } from "express";
+
+export const createVaccine = async (req: Request, res: Response) => {
+  try {
+    const { name, manufacturer, dosesRequired, description, pet, date } =
+      req.body;
+
+    if (!name || !pet || !date) {
+      return res.status(400).json({ message: "faltan datos obligatorios" });
+    }
+    const newVaccine = new vaccineModel({
+      name,
+      manufacturer,
+      dosesRequired,
+      description,
+      pet,
+      date,
+    });
+
+    const savedVaccine = await newVaccine.save();
+    res.status(201).json(savedVaccine);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Error al registrar las vacunas" });
+  }
+};
+</file>
+
+<file path="src/controllers/weight.controller.ts">
+import { Request, Response } from "express";
+import Weight from "../models/weight.model"; // Asegúrate de que este modelo exista
+
+// Agregar un registro de peso
+export const addWeight = async (req: Request, res: Response) => {
+  try {
+    const { petId, weight, date } = req.body;
+
+    // Validación simple
+    if (!petId || !weight) {
+      return res.status(400).json({ message: "Faltan datos: mascota o peso" });
+    }
+
+    const newWeight = new Weight({
+      pet: petId,
+      weight,
+      date: date || new Date(),
+    });
+
+    await newWeight.save();
+    res.status(201).json(newWeight);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Error al registrar peso" });
+  }
+};
+
+// Obtener historial de peso de una mascota
+export const getWeightsByPet = async (req: Request, res: Response) => {
+  try {
+    const { petId } = req.params;
+
+    // Buscamos y ordenamos por fecha ascendente (para que el gráfico se vea bien)
+    const weights = await Weight.find({ pet: petId }).sort({ date: 1 });
+
+    res.json(weights);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Error al obtener historial de peso" });
+  }
+};
+</file>
+
+<file path="src/middlewares/verifyToken.ts">
+import jwt from "jsonwebtoken";
+import { Request, Response, NextFunction } from "express";
+
+const JWT_SECRET = "nznznz123";
+export interface AuthenticatedRequest extends Request {
+  user?: any;
+}
+
+export const verifyToken = (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  const token = req.headers.authorization?.split(" ")[1];
+
+  if (!token) return res.status(401).json({ message: "Token not provided" });
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET!);
+    req.user = decoded as any;
+    next();
+  } catch (err) {
+    res.status(401).json({ message: "Invalid token" });
+  }
+};
+
+// ... (código existente de verifyToken) ...
+
+// Nuevo Middleware: Solo deja pasar si es 'admin'
+export const isAdmin = (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  // Verificamos si el usuario del token tiene el rol 'admin'
+  if (req.user?.role !== "admin") {
+    return res.status(403).json({
+      message: "⛔ Acceso denegado: Se requiere rol de Veterinario/Admin",
+    });
+  }
+  // Si es admin, pase usted
+  next();
+};
+</file>
+
+<file path="src/models/medication.model.ts">
+import { Schema, model, Document } from "mongoose";
+
+export interface IMedication extends Document {
+  pet: Schema.Types.ObjectId;
+  name: string; // Ej: "Antibiótico"
+  dosage: string; // Ej: "1 pastilla"
+  frequency: number; // Ej: 8 (horas)
+  nextDose: Date; // Cuándo le toca la próxima
+  active: boolean; // Si el tratamiento sigue vigente
+}
+
+const medicationSchema = new Schema<IMedication>(
+  {
+    pet: { type: Schema.Types.ObjectId, ref: "Mascota", required: true },
+    name: { type: String, required: true },
+    dosage: { type: String, required: true },
+    frequency: { type: Number, required: true }, // Horas entre dosis
+    nextDose: { type: Date, required: true },
+    active: { type: Boolean, default: true },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+export default model<IMedication>("Medication", medicationSchema);
+</file>
+
+<file path="src/models/notification.model.ts">
+import { Schema, model, Document } from "mongoose";
+
+export interface INotification extends Document {
+  client: Schema.Types.ObjectId; // A quién va dirigida
+  title: string;
+  message: string;
+  type: "info" | "warning" | "success" | "error";
+  isRead: boolean; // Para saber si ya la leyó [cite: 39, 40]
+}
+
+const notificationSchema = new Schema<INotification>(
+  {
+    client: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    title: { type: String, required: true },
+    message: { type: String, required: true },
+    type: {
+      type: String,
+      enum: ["info", "warning", "success", "error"],
+      default: "info",
+    },
+    isRead: { type: Boolean, default: false },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+export default model<INotification>("Notification", notificationSchema);
+</file>
+
+<file path="src/models/vaccine.model.ts">
+import { Schema, model, Document } from "mongoose";
+
+export interface IVaccine extends Document {
+  name: string;
+  manufacturer: string;
+  dosesRequired: number;
+  description?: string;
+  pet: Schema.Types.ObjectId; // Referencia a la mascota
+  date: Date; // Fecha de aplicación
+}
+
+const vaccineSchema = new Schema<IVaccine>(
+  {
+    name: { type: String, required: true, trim: true },
+    manufacturer: { type: String, required: true, trim: true },
+    dosesRequired: { type: Number, required: true, min: 1 },
+    description: { type: String, trim: true },
+    pet: {
+      type: Schema.Types.ObjectId,
+      ref: "Mascota", // <--- Coincide con el modelo de Naza
+      required: true,
+    },
+    date: { type: Date, required: true }, // <--- Fecha obligatoria
+  },
+  {
+    timestamps: true,
+  }
+);
+
+export default model<IVaccine>("Vaccine", vaccineSchema);
+</file>
+
+<file path="src/models/weight.model.ts">
+import { Schema, model, Document } from "mongoose";
+
+export interface IWeight extends Document {
+  pet: Schema.Types.ObjectId;
+  weight: number;
+  date: Date;
+}
+
+const weightSchema = new Schema<IWeight>({
+  pet: { type: Schema.Types.ObjectId, ref: "Mascota", required: true },
+  weight: { type: Number, required: true },
+  date: { type: Date, default: Date.now },
+});
+
+export default model<IWeight>("Weight", weightSchema);
+</file>
+
+<file path="src/routes/client.routes.ts">
+import { Router } from "express";
+import {
+  registerClient,
+  loginClient,
+  getClientProfile,
+  getAllClients,
+} from "../controllers/userController";
+import { verifyToken } from "../middlewares/verifyToken";
+
+const router = Router();
+
+// Rutas Públicas
+router.post("/register", registerClient);
+router.post("/login", loginClient);
+
+// Rutas Protegidas
+router.get("/me", verifyToken, getClientProfile);
+router.get("/all", verifyToken, getAllClients);
+
+export default router;
+</file>
+
+<file path="src/routes/mascotas.routes.ts">
+import { Router } from "express";
+import {
+  registerMascota,
+  getMascotasByUser,
+  getMascotaById,
+  updateMascota,
+  deleteMascota,
+} from "../controllers/mascotaController";
+import { verifyToken } from "../middlewares/verifyToken";
+
+const router = Router();
+
+router.post("/", verifyToken, registerMascota);
+router.get("/", verifyToken, getMascotasByUser);
+router.get("/:id", verifyToken, getMascotaById);
+router.put("/:id", verifyToken, updateMascota);
+router.delete("/:id", verifyToken, deleteMascota);
+
+export default router;
+</file>
+
+<file path="src/routes/medication.routes.ts">
+import { Router } from "express";
+import {
+  addMedication,
+  getMedications,
+  markAsTaken,
+} from "../controllers/medication.controller";
+import { verifyToken } from "../middlewares/verifyToken";
+
+const router = Router();
+
+// GET /client/medications/:petId -> Ver lista
+router.get("/:petId", verifyToken, getMedications);
+
+// POST /client/medications -> Crear nueva
+router.post("/", verifyToken, addMedication);
+
+// PATCH /client/medications/:id/take -> ¡Ya la tomó!
+router.patch("/:id/take", verifyToken, markAsTaken);
+
+export default router;
+</file>
+
+<file path="src/routes/notification.routes.ts">
+import { Router } from "express";
+import {
+  getMyNotifications,
+  markAsRead,
+} from "../controllers/notification.controller";
+
+const router = Router();
+
+// GET /client/notifications //ver mis notificaciones
+router.get("/", getMyNotifications);
+
+// PATCH /client/notifications/:id //marcar notificacion como leida
+router.patch("/:id/read", markAsRead);
+
+export default router;
+</file>
+
+<file path="src/routes/weight.routes.ts">
+import { Router } from "express";
+import { addWeight, getWeightsByPet } from "../controllers/weight.controller";
+import { verifyToken } from "../middlewares/verifyToken";
+
+const router = Router();
+
+// GET /client/weights/:petId -> Historial de peso de una mascota
+router.get("/:petId", verifyToken, getWeightsByPet);
+
+// POST /client/weights -> Agregar nuevo peso
+router.post("/", verifyToken, addWeight);
+
+export default router;
+</file>
+
+<file path="src/services/email.services.ts">
+import nodemailer from "nodemailer";
+
+// Configuración del transporte (el cartero)
+const transporter = nodemailer.createTransport({
+  service: "gmail",
+  auth: {
+    user: "tu_email_veterinaria@gmail.com", // PON AQUÍ TU GMAIL REAL
+    pass: "tu_contraseña_de_aplicacion", // PON AQUÍ TU APP PASSWORD DE GMAIL
+  },
+});
+
+export const sendEmailNotification = async (
+  to: string,
+  subject: string,
+  text: string
+) => {
+  try {
+    const info = await transporter.sendMail({
+      from: '"VetCare 🐶" <tu_email_veterinaria@gmail.com>',
+      to,
+      subject,
+      text,
+    });
+    console.log("Correo enviado: %s", info.messageId);
+    return true;
+  } catch (error) {
+    console.error("Error al enviar correo:", error);
+    return false;
+  }
+};
+</file>
+
+<file path="vetfront/.gitignore">
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+</file>
+
+<file path="vetfront/app/admin/layout.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
+  const [authorized, setAuthorized] = useState(false);
+
+  useEffect(() => {
+    // 1. Buscamos las credenciales
+    const token = localStorage.getItem("token");
+    const userStr = localStorage.getItem("user");
+
+    if (!token || !userStr) {
+      // Si no hay nada, afuera
+      router.push("/login");
+      return;
+    }
+
+    const user = JSON.parse(userStr);
+
+    // 2. VERIFICACIÓN DE ROL (El candado 🔒)
+    // Si el rol no es explícitamente "admin", lo expulsamos
+    if (user.role !== "admin") {
+      alert("⛔ Acceso denegado: Esta zona es solo para veterinarios.");
+      router.push("/dashboard"); // Lo mandamos al panel de clientes
+      return;
+    }
+
+    // 3. Si pasó todas las pruebas, autorizamos
+    setAuthorized(true);
+  }, []);
+
+  // Mientras verificamos, mostramos un "cargando" para que no vea nada
+  if (!authorized) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <p className="text-indigo-600 font-semibold animate-pulse">
+          Verificando credenciales de administrador... 🔐
+        </p>
+      </div>
+    );
+  }
+
+  // Si está autorizado, mostramos el contenido (la página que pidió)
+  return <>{children}</>;
+}
+</file>
+
+<file path="vetfront/app/admin/turnos/page.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function AdminTurnosPage() {
+  const router = useRouter();
+  const [turnos, setTurnos] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // 1. CARGAR DATOS REALES DE LA BD
+  const fetchAgenda = async () => {
+    const token = localStorage.getItem("token");
+    if (!token) return router.push("/login");
+
+    try {
+      const res = await fetch(
+        "http://localhost:4000/client/appointments/admin/all",
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      if (res.ok) {
+        const data = await res.json();
+        setTurnos(data);
+      } else {
+        console.error("Error al cargar agenda");
+      }
+    } catch (error) {
+      console.error("Error de conexión", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAgenda();
+  }, []);
+
+  // 2. CAMBIO DE ESTADO REAL (PATCH)
+  const handleStatusChange = async (id: string, newStatus: string) => {
+    const token = localStorage.getItem("token");
+
+    // Confirmación para evitar errores
+    if (!confirm(`¿Estás seguro de cambiar el estado a "${newStatus}"?`))
+      return;
+
+    try {
+      const res = await fetch(
+        `http://localhost:4000/client/appointments/${id}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ status: newStatus }),
+        }
+      );
+
+      if (res.ok) {
+        alert("✅ Estado actualizado correctamente");
+        fetchAgenda(); // Recargar la lista para ver el cambio
+      } else {
+        const err = await res.json();
+        alert(`❌ Error: ${err.message || "No se pudo actualizar"}`);
+      }
+    } catch (error) {
+      console.error(error);
+      alert("Error de conexión con el servidor.");
+    }
+  };
+
+  // Función visual para los colores
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "pending":
+        return (
+          <span className="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-xs font-bold">
+            ⏳ Pendiente
+          </span>
+        );
+      case "confirmed":
+        return (
+          <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-bold">
+            👍 Confirmado
+          </span>
+        );
+      case "completed":
+        return (
+          <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-bold">
+            ✅ Atendido
+          </span>
+        );
+      case "cancelled":
+        return (
+          <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-bold">
+            ❌ Cancelado
+          </span>
+        );
+      case "absent":
+        return (
+          <span className="bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs font-bold">
+            🚫 Ausente
+          </span>
+        );
+      default:
+        return (
+          <span className="bg-gray-100 text-gray-700 px-3 py-1 rounded-full text-xs">
+            {status}
+          </span>
+        );
+    }
+  };
+
+  if (loading)
+    return (
+      <div className="p-10 text-center text-indigo-600 font-semibold">
+        Cargando agenda... 📅
+      </div>
+    );
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-8">
+      <div className="max-w-7xl mx-auto">
+        <div className="flex items-center justify-between mb-8">
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => router.back()}
+              className="text-gray-400 hover:text-gray-600 transition-colors"
+            >
+              ← Volver
+            </button>
+            <h1 className="text-3xl font-bold text-gray-800">
+              Agenda Veterinaria
+            </h1>
+          </div>
+          <div className="bg-white px-4 py-2 rounded-lg shadow-sm border text-sm font-medium text-gray-600">
+            Total Turnos: {turnos.length}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+          {turnos.length === 0 ? (
+            <div className="p-10 text-center text-gray-500">
+              No hay turnos registrados en la base de datos.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-gray-50 text-gray-600 uppercase text-xs tracking-wider font-semibold">
+                  <tr>
+                    <th className="p-4 border-b">Fecha</th>
+                    <th className="p-4 border-b">Paciente</th>
+                    <th className="p-4 border-b">Dueño</th>
+                    <th className="p-4 border-b">Motivo</th>
+                    <th className="p-4 border-b">Estado</th>
+                    <th className="p-4 border-b text-center">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {turnos.map((turno) => (
+                    <tr
+                      key={turno._id}
+                      className="hover:bg-gray-50 transition-colors"
+                    >
+                      <td className="p-4 text-gray-700 font-medium">
+                        {new Date(turno.date).toLocaleDateString()} <br />
+                        <span className="text-xs text-gray-400">
+                          {new Date(turno.date).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </td>
+                      <td className="p-4">
+                        <div className="font-bold text-indigo-600">
+                          {turno.Mascota?.nombre || "Sin nombre"}
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          {turno.Mascota?.especie || "-"}
+                        </div>
+                      </td>
+                      <td className="p-4 text-gray-600">
+                        {turno.client?.name || "Cliente"}
+                        <div className="text-xs text-gray-400">
+                          {turno.client?.email}
+                        </div>
+                      </td>
+                      <td className="p-4 text-gray-700">{turno.reason}</td>
+                      <td className="p-4">{getStatusBadge(turno.status)}</td>
+                      <td className="p-4 text-center">
+                        <div className="flex justify-center gap-2">
+                          {/* BOTONES DE ACCIÓN */}
+                          {turno.status === "pending" && (
+                            <button
+                              onClick={() =>
+                                handleStatusChange(turno._id, "confirmed")
+                              }
+                              className="bg-blue-100 text-blue-600 p-2 rounded hover:bg-blue-200"
+                              title="Confirmar"
+                            >
+                              👍
+                            </button>
+                          )}
+
+                          {(turno.status === "confirmed" ||
+                            turno.status === "pending") && (
+                            <>
+                              <button
+                                onClick={() =>
+                                  handleStatusChange(turno._id, "completed")
+                                }
+                                className="bg-green-100 text-green-600 p-2 rounded hover:bg-green-200"
+                                title="Atendido"
+                              >
+                                ✅
+                              </button>
+                              <button
+                                onClick={() =>
+                                  handleStatusChange(turno._id, "absent")
+                                }
+                                className="bg-gray-100 text-gray-600 p-2 rounded hover:bg-gray-200"
+                                title="Ausente"
+                              >
+                                🚫
+                              </button>
+                            </>
+                          )}
+
+                          {turno.status !== "cancelled" && (
+                            <button
+                              onClick={() =>
+                                handleStatusChange(turno._id, "cancelled")
+                              }
+                              className="bg-red-100 text-red-600 p-2 rounded hover:bg-red-200"
+                              title="Cancelar"
+                            >
+                              ❌
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/articulos/page.tsx">
+import Link from "next/link";
+
+export default function ArticulosPage() {
+  return (
+    <main className="bg-gray-50">
+
+      {/* HEADER */}
+      <section className="py-20 bg-white border-b border-gray-200">
+        <div className="max-w-6xl mx-auto px-6">
+          <h1 className="text-4xl font-semibold text-gray-900">
+            Artículos y guías para el cuidado de tu mascota
+          </h1>
+          <p className="mt-4 text-lg text-gray-600 max-w-3xl">
+            Información confiable basada en conocimiento veterinario para ayudarte
+            a tomar mejores decisiones sobre la salud y el bienestar de tu mascota.
+          </p>
+        </div>
+      </section>
+
+      {/* LISTADO DE ARTÍCULOS */}
+      <section className="py-24">
+        <div className="max-w-6xl mx-auto px-6 space-y-16">
+
+          {/* ARTÍCULO 1 */}
+          <article className="grid md:grid-cols-2 gap-10 items-center bg-white shadow-sm border border-gray-200">
+            <img
+              src="https://images.unsplash.com/photo-1558788353-f76d92427f16?q=80&w=1200"
+              alt="Perro con fiebre"
+              className="w-full h-80 object-cover"
+            />
+
+            <div className="p-10">
+              <span className="text-sm uppercase tracking-wide text-teal-700 font-medium">
+                Salud
+              </span>
+
+              <h2 className="mt-3 text-2xl font-semibold text-gray-900">
+                ¿Cómo saber si mi mascota tiene fiebre?
+              </h2>
+
+              <p className="mt-4 text-gray-600">
+                La fiebre puede ser un signo temprano de infección u otros problemas
+                de salud. Conocé qué síntomas observar y cuándo es importante consultar
+                a un veterinario.
+              </p>
+
+              {/* SABÍAS QUE */}
+              <div className="mt-6 bg-teal-50 p-4 border-l-4 border-teal-600">
+                <p className="text-sm text-gray-700">
+                  <strong>¿Sabías que?</strong> La temperatura normal de un perro
+                  oscila entre 38 °C y 39 °C, mientras que en gatos suele ser
+                  ligeramente más alta.
+                </p>
+              </div>
+
+              <Link href="/articulos">
+                <span className="inline-block mt-6 text-teal-700 font-medium hover:underline">
+                  Leer artículo completo →
+                </span>
+              </Link>
+            </div>
+          </article>
+
+          {/* ARTÍCULO 2 */}
+          <article className="grid md:grid-cols-2 gap-10 items-center bg-white shadow-sm border border-gray-200">
+            <img
+              src="https://images.unsplash.com/photo-1517849845537-4d257902454a?q=80&w=1200"
+              alt="Veterinaria"
+              className="w-full h-80 object-cover"
+            />
+
+            <div className="p-10">
+              <span className="text-sm uppercase tracking-wide text-teal-700 font-medium">
+                Emergencias
+              </span>
+
+              <h2 className="mt-3 text-2xl font-semibold text-gray-900">
+                ¿Cuándo es urgente ir al veterinario?
+              </h2>
+
+              <p className="mt-4 text-gray-600">
+                Algunas señales no deben ignorarse. Identificá los síntomas que
+                requieren atención veterinaria inmediata.
+              </p>
+
+              <div className="mt-6 bg-teal-50 p-4 border-l-4 border-teal-600">
+                <p className="text-sm text-gray-700">
+                  <strong>¿Sabías que?</strong> La dificultad para respirar,
+                  convulsiones o sangrados abundantes son siempre motivo de urgencia,
+                  incluso si aparecen de forma repentina.
+                </p>
+              </div>
+
+              <Link href="/articulos">
+                <span className="inline-block mt-6 text-teal-700 font-medium hover:underline">
+                  Leer artículo completo →
+                </span>
+              </Link>
+            </div>
+          </article>
+
+          {/* ARTÍCULO 3 */}
+          <article className="grid md:grid-cols-2 gap-10 items-center bg-white shadow-sm border border-gray-200">
+            <img
+              src="https://images.unsplash.com/photo-1525253086316-d0c936c814f8?q=80&w=1200"
+              alt="Alimentos peligrosos"
+              className="w-full h-80 object-cover"
+            />
+
+            <div className="p-10">
+              <span className="text-sm uppercase tracking-wide text-teal-700 font-medium">
+                Nutrición
+              </span>
+
+              <h2 className="mt-3 text-2xl font-semibold text-gray-900">
+                Alimentos peligrosos para perros y gatos
+              </h2>
+
+              <p className="mt-4 text-gray-600">
+                Algunos alimentos comunes pueden ser altamente tóxicos para las
+                mascotas. Conocé cuáles evitar y por qué.
+              </p>
+
+              <div className="mt-6 bg-teal-50 p-4 border-l-4 border-teal-600">
+                <p className="text-sm text-gray-700">
+                  <strong>¿Sabías que?</strong> El chocolate, la cebolla y las uvas
+                  pueden provocar desde problemas digestivos hasta fallas orgánicas
+                  graves.
+                </p>
+              </div>
+
+              <Link href="/articulos">
+                <span className="inline-block mt-6 text-teal-700 font-medium hover:underline">
+                  Leer artículo completo →
+                </span>
+              </Link>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      {/* CTA SUAVE A IA */}
+      <section className="py-20 bg-gray-100 border-t border-gray-200">
+        <div className="max-w-4xl mx-auto px-6 text-center">
+          <h3 className="text-2xl font-semibold text-gray-900">
+            ¿Tenés dudas sobre la salud de tu mascota?
+          </h3>
+          <p className="mt-3 text-gray-600">
+            Nuestra evaluación inteligente puede orientarte en segundos.
+          </p>
+
+          <Link href="/evaluacionIA">
+            <button className="mt-6 px-8 py-3 bg-teal-700 text-white font-medium hover:bg-teal-800 transition">
+              Evaluar con IA
+            </button>
+          </Link>
+        </div>
+      </section>
+
+    </main>
+  );
+}
+</file>
+
+<file path="vetfront/app/emergencias/page.tsx">
+"use client";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+
+export default function EmergenciasPage() {
+  const router = useRouter();
+
+  const guias = [
+    {
+      emoji: "🍫",
+      titulo: "Ingestión de Tóxicos",
+      desc: "Chocolate, veneno, medicamentos.",
+      accion: "NO inducir vómito sin permiso. Llevar envase.",
+    },
+    {
+      emoji: "🚗",
+      titulo: "Atropello / Trauma",
+      desc: "Golpes fuertes, caídas.",
+      accion: "Mover lo menos posible. Usar una tabla rígida.",
+    },
+    {
+      emoji: "🦴",
+      titulo: "Obstrucción / Ahogo",
+      desc: "Tos fuerte, dificultad para respirar.",
+      accion: "Abrir boca, intentar barrido con dedo si es visible.",
+    },
+    {
+      emoji: "⚡",
+      titulo: "Convulsiones",
+      desc: "Movimientos involuntarios.",
+      accion: "Alejar objetos, no tocar boca, cronometrar tiempo.",
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-red-50 p-6 flex flex-col items-center">
+      <div className="max-w-2xl w-full">
+        {/* HEADER ROJO */}
+        <div className="text-center mb-8">
+          <h1 className="text-4xl font-extrabold text-red-600 uppercase tracking-wider animate-pulse">
+            🆘 Zona de Emergencia
+          </h1>
+          <p className="text-red-800 font-medium mt-2">
+            Mantén la calma. Si es grave, dirígete a la clínica.
+          </p>
+        </div>
+
+        {/* BOTÓN DE LLAMADA GIGANTE */}
+        <a
+          href="tel:+123456789"
+          className="block w-full bg-red-600 text-white text-center py-6 rounded-2xl shadow-xl hover:bg-red-700 transform hover:scale-105 transition-all mb-10 border-4 border-red-400"
+        >
+          <div className="text-3xl mb-1">📞</div>
+          <div className="text-2xl font-bold">LLAMAR AL VETERINARIO</div>
+          <div className="text-sm opacity-90">Atención 24hs</div>
+        </a>
+
+        {/* GUÍAS RÁPIDAS */}
+        <div className="grid gap-4">
+          {guias.map((g, i) => (
+            <div
+              key={i}
+              className="bg-white p-5 rounded-xl border-l-8 border-red-500 shadow-sm flex items-start gap-4"
+            >
+              <div className="text-4xl">{g.emoji}</div>
+              <div>
+                <h3 className="text-lg font-bold text-gray-800">{g.titulo}</h3>
+                <p className="text-sm text-gray-500">{g.desc}</p>
+                <p className="text-red-600 font-bold text-sm mt-1">
+                  ⚠️ {g.accion}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <button
+          onClick={() => router.back()}
+          className="mt-8 w-full py-3 text-gray-500 hover:text-gray-800 underline"
+        >
+          Volver a zona segura
+        </button>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/evaluar/page.tsx">
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+type Mascota = {
+  _id: string;
+  nombre: string;
+  especie: string;
+  edad: number;
+  raza: string;
+};
+
+export default function EvaluarPage() {
+  const router = useRouter();
+  const [mascotas, setMascotas] = useState<Mascota[]>([]);
+  const [mascotaSeleccionada, setMascotaSeleccionada] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+
+    // 🚫 si no está logueado
+    if (!token) {
+      router.push("/login");
+      return;
+    }
+
+    fetch("http://localhost:4000/api/mascotas", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Error al obtener mascotas");
+        return res.json();
+      })
+      .then((data) => {
+        setMascotas(data.mascotas);
+        setLoading(false);
+      })
+      .catch(() => {
+        setLoading(false);
+      });
+  }, [router]);
+
+  if (loading) {
+    return (
+      <div className="py-20 text-center text-gray-600">
+        Cargando mascotas...
+      </div>
+    );
+  }
+
+  return (
+    <main className="max-w-4xl mx-auto px-6 py-20">
+
+      <h1 className="text-3xl font-semibold text-gray-900">
+        Evaluación de salud con IA
+      </h1>
+
+      <p className="mt-3 text-gray-600">
+        Seleccioná una de tus mascotas registradas para comenzar la evaluación.
+      </p>
+
+      {/* SELECT MASCOTAS */}
+      <div className="mt-10">
+        <label className="block text-sm font-medium text-gray-700 mb-2">
+          Seleccioná la mascota
+        </label>
+
+        <select
+          value={mascotaSeleccionada}
+          onChange={(e) => setMascotaSeleccionada(e.target.value)}
+          className="w-full border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-teal-600"
+        >
+          <option value="">Seleccionar</option>
+
+          {mascotas.map((m) => (
+            <option key={m._id} value={m._id}>
+              {m.nombre} — {m.especie} — {m.edad} años
+            </option>
+          ))}
+        </select>
+
+        {mascotas.length === 0 && (
+          <p className="mt-3 text-sm text-red-600">
+            No tenés mascotas registradas.
+          </p>
+        )}
+      </div>
+
+      {/* SIGUIENTE PASO */}
+      <button
+        disabled={!mascotaSeleccionada}
+        className="mt-8 px-8 py-3 bg-teal-700 text-white disabled:opacity-40 hover:bg-teal-800 transition"
+      >
+        Continuar evaluación
+      </button>
+
+    </main>
+  );
+}
+</file>
+
+<file path="vetfront/app/mascotas/[id]/medicacion/page.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+
+export default function MedicacionPage() {
+  const { id } = useParams(); // ID de la mascota (ej: 6932ae...)
+  const router = useRouter();
+  const [meds, setMeds] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Estado del formulario
+  const [form, setForm] = useState({
+    name: "",
+    dosage: "",
+    frequency: "",
+    start: "",
+  });
+
+  // 1. CARGAR MEDICACIONES (GET)
+  const fetchMeds = async () => {
+    const token = localStorage.getItem("token");
+    try {
+      // Llamamos a tu endpoint: GET /client/medications/:petId
+      const res = await fetch(
+        `http://localhost:4000/client/medications/${id}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setMeds(data);
+      }
+    } catch (error) {
+      console.error("Error de conexión", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (id) fetchMeds();
+  }, [id]);
+
+  // 2. AGREGAR NUEVA MEDICACIÓN (POST)
+  const handleAdd = async (e: any) => {
+    e.preventDefault();
+    const token = localStorage.getItem("token");
+
+    try {
+      const res = await fetch("http://localhost:4000/client/medications", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          petId: id,
+          name: form.name,
+          dosage: form.dosage,
+          frequency: Number(form.frequency),
+          start: form.start || new Date(),
+        }),
+      });
+
+      if (res.ok) {
+        setForm({ name: "", dosage: "", frequency: "", start: "" }); // Limpiar form
+        fetchMeds(); // Recargar lista
+        alert("✅ Tratamiento agregado");
+      } else {
+        alert("Error al guardar el tratamiento");
+      }
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  // 3. MARCAR COMO TOMADA (PATCH)
+  const handleTake = async (medId: string) => {
+    const token = localStorage.getItem("token");
+    if (!confirm("¿Confirmas que ya le diste la medicación?")) return;
+
+    try {
+      const res = await fetch(
+        `http://localhost:4000/client/medications/${medId}/take`,
+        {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+
+      if (res.ok) {
+        fetchMeds(); // Recargar para ver la nueva hora calculada
+        alert("👍 ¡Dosis registrada! Se calculó la próxima.");
+      }
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-blue-50 p-6">
+      <div className="max-w-5xl mx-auto">
+        <button
+          onClick={() => router.back()}
+          className="text-gray-500 mb-6 hover:text-blue-600 transition flex items-center gap-2"
+        >
+          ← Volver a mis mascotas
+        </button>
+
+        <h1 className="text-3xl font-bold text-gray-800 mb-8">
+          Farmacia y Tratamientos 💊
+        </h1>
+
+        <div className="grid md:grid-cols-3 gap-8">
+          {/* COLUMNA IZQ: FORMULARIO */}
+          <div className="bg-white p-6 rounded-2xl shadow-sm border border-blue-100 h-fit">
+            <h2 className="text-xl font-bold text-blue-800 mb-4">
+              Nuevo Tratamiento
+            </h2>
+            <form onSubmit={handleAdd} className="space-y-4">
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">
+                  Medicamento
+                </label>
+                <input
+                  className="w-full border p-3 rounded-lg outline-none focus:border-blue-500 text-gray-700"
+                  placeholder="Ej: Antibiótico"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">
+                  Dosis
+                </label>
+                <input
+                  className="w-full border p-3 rounded-lg outline-none focus:border-blue-500 text-gray-700"
+                  placeholder="Ej: 1 pastilla / 5ml"
+                  value={form.dosage}
+                  onChange={(e) => setForm({ ...form, dosage: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">
+                  Frecuencia (Horas)
+                </label>
+                <input
+                  type="number"
+                  className="w-full border p-3 rounded-lg outline-none focus:border-blue-500 text-gray-700"
+                  placeholder="Ej: 8"
+                  value={form.frequency}
+                  onChange={(e) =>
+                    setForm({ ...form, frequency: e.target.value })
+                  }
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">
+                  Inicio (Opcional)
+                </label>
+                <input
+                  type="datetime-local"
+                  className="w-full border p-3 rounded-lg outline-none focus:border-blue-500 text-gray-500"
+                  value={form.start}
+                  onChange={(e) => setForm({ ...form, start: e.target.value })}
+                />
+              </div>
+
+              <button className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition shadow-md">
+                Agregar Medicación
+              </button>
+            </form>
+          </div>
+
+          {/* COLUMNA DER: LISTA DE REMEDIOS */}
+          <div className="md:col-span-2 space-y-4">
+            <h2 className="text-xl font-bold text-gray-800">
+              Tratamientos Activos
+            </h2>
+
+            {loading ? (
+              <p className="text-center text-gray-500">Cargando...</p>
+            ) : meds.length === 0 ? (
+              <div className="bg-white p-10 rounded-xl border-2 border-dashed border-blue-200 text-center text-gray-500">
+                No hay tratamientos activos para esta mascota.
+              </div>
+            ) : (
+              meds.map((med) => (
+                <div
+                  key={med._id}
+                  className="bg-white p-6 rounded-2xl shadow-sm border-l-8 border-blue-500 flex justify-between items-center"
+                >
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-800">
+                      {med.name}
+                    </h3>
+                    <p className="text-blue-600 font-medium">
+                      {med.dosage} <span className="text-gray-400">|</span> Cada{" "}
+                      {med.frequency}hs
+                    </p>
+                    <p className="text-sm text-gray-500 mt-2">
+                      ⏰ Próxima dosis:{" "}
+                      <span className="font-bold text-gray-700">
+                        {new Date(med.nextDose).toLocaleString()}
+                      </span>
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => handleTake(med._id)}
+                    className="bg-green-100 text-green-700 px-4 py-2 rounded-lg font-bold hover:bg-green-200 transition flex flex-col items-center border border-green-200"
+                  >
+                    <span className="text-xl">💊</span>
+                    <span className="text-xs">¡Ya se la di!</span>
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/mascotas/[id]/peso/page.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
+
+export default function PesoPage() {
+  const { id } = useParams(); // ID de la mascota obtenido de la URL
+  const router = useRouter();
+  const [weights, setWeights] = useState<any[]>([]);
+  const [nuevoPeso, setNuevoPeso] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  // 1. Función para cargar el historial de pesos desde el servidor
+  const fetchWeights = async () => {
+    const token = localStorage.getItem("token");
+    try {
+      const res = await fetch(`http://localhost:4000/client/weights/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        // Formatear la fecha para que el gráfico la muestre correctamente
+        const formatted = data.map((w: any) => ({
+          ...w,
+          fecha: new Date(w.date).toLocaleDateString(),
+          rawDate: new Date(w.date), // Útil si necesitas ordenar por fecha
+        }));
+        setWeights(formatted);
+      }
+    } catch (error) {
+      console.error("Error de conexión al cargar pesos", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Cargar los pesos cuando el componente se monta o cambia el ID
+  useEffect(() => {
+    if (id) fetchWeights();
+  }, [id]);
+
+  // 2. Función para guardar un nuevo registro de peso
+  const handleSave = async (e: any) => {
+    e.preventDefault();
+    const token = localStorage.getItem("token");
+    try {
+      const res = await fetch("http://localhost:4000/client/weights", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          petId: id,
+          weight: parseFloat(nuevoPeso),
+          date: new Date(),
+        }),
+      });
+
+      if (res.ok) {
+        setNuevoPeso(""); // Limpiar el campo de entrada
+        fetchWeights(); // Recargar el gráfico con el nuevo dato
+      } else {
+        alert("Error al guardar el peso");
+      }
+    } catch (error) {
+      alert("Error de conexión al guardar");
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-4xl mx-auto">
+        {/* CABECERA CON NAVEGACIÓN */}
+        <div className="flex justify-between items-center mb-8">
+          <button
+            onClick={() => router.back()}
+            className="text-gray-500 hover:text-teal-600 transition flex items-center gap-2"
+          >
+            ← Volver a mis mascotas
+          </button>
+
+          {/* --- BOTÓN MEDICACIÓN (NUEVO) --- */}
+          <button
+            onClick={() => router.push(`/mascotas/${id}/medicacion`)}
+            className="bg-indigo-50 text-indigo-600 px-4 py-2 rounded-lg font-bold hover:bg-indigo-100 transition flex items-center gap-2 shadow-sm"
+          >
+            💊 Ir a Medicación
+          </button>
+        </div>
+
+        <h1 className="text-3xl font-bold text-gray-800 mb-8">
+          Control de Peso ⚖️
+        </h1>
+
+        <div className="grid md:grid-cols-3 gap-6">
+          {/* COLUMNA IZQUIERDA: FORMULARIO DE REGISTRO */}
+          <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 h-fit">
+            <h2 className="text-xl font-bold text-gray-800 mb-4">
+              Registrar Peso
+            </h2>
+            <form onSubmit={handleSave} className="flex flex-col gap-4">
+              <div className="relative">
+                <input
+                  type="number"
+                  step="0.1"
+                  className="w-full border-2 border-gray-200 p-4 rounded-xl text-2xl font-bold text-center focus:border-teal-500 outline-none text-gray-700"
+                  placeholder="0.0"
+                  value={nuevoPeso}
+                  onChange={(e) => setNuevoPeso(e.target.value)}
+                  required
+                />
+                <span className="absolute right-4 top-5 text-gray-400 font-bold">
+                  KG
+                </span>
+              </div>
+              <button className="bg-teal-600 text-white py-3 rounded-xl font-bold hover:bg-teal-700 transition shadow-md">
+                Guardar Registro
+              </button>
+            </form>
+          </div>
+
+          {/* COLUMNA DERECHA: GRÁFICO DE EVOLUCIÓN */}
+          <div className="md:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-gray-100 min-h-[400px]">
+            <h2 className="text-xl font-bold text-gray-800 mb-6">Evolución</h2>
+
+            {loading ? (
+              <p className="text-center text-gray-400 mt-20">
+                Cargando gráfico...
+              </p>
+            ) : weights.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-64 text-gray-400 border-2 border-dashed border-gray-100 rounded-xl">
+                <span className="text-4xl mb-2">📉</span>
+                <p>No hay registros de peso aún.</p>
+                <p className="text-sm">¡Agrega el primero a la izquierda!</p>
+              </div>
+            ) : (
+              <div className="h-80 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={weights}
+                    margin={{ top: 5, right: 20, bottom: 5, left: 0 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#eee"
+                    />
+                    <XAxis
+                      dataKey="fecha"
+                      stroke="#888"
+                      fontSize={12}
+                      tickMargin={10}
+                    />
+                    <YAxis
+                      stroke="#888"
+                      fontSize={12}
+                      unit=" kg"
+                      domain={["auto", "auto"]} // Ajuste automático del eje Y
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: "12px",
+                        border: "none",
+                        boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
+                      }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="weight"
+                      stroke="#0d9488"
+                      strokeWidth={4}
+                      dot={{
+                        r: 6,
+                        fill: "#0d9488",
+                        strokeWidth: 2,
+                        stroke: "#fff",
+                      }}
+                      activeDot={{ r: 8 }}
+                      animationDuration={1500}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/mascotas/register/page.tsx">
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function RegistrarMascotaPage() {
+  const router = useRouter();
+
+  const [form, setForm] = useState({
+    nombre: "",
+    edad: "",
+    raza: "",
+    peso: "",
+    especie: "",
+  });
+
+  const perros = [
+    "Labrador Retriever", "Golden Retriever", "Bulldog Francés", "Pastor Alemán",
+    "Poodle", "Beagle", "Rottweiler", "Yorkshire Terrier", "Boxer",
+    "Doberman", "Chihuahua", "Shih Tzu", "Border Collie", "Pug",
+    "Schnauzer", "Husky Siberiano", "Dálmata", "Cocker Spaniel",
+    "Bulldog Inglés", "Akita Inu"
+  ];
+
+  const gatos = [
+    "Persa", "Maine Coon", "Siames", "Bengalí", "Siberiano",
+    "British Shorthair", "Ragdoll", "Sphynx", "Angora Turco",
+    "Azul Ruso"
+  ];
+
+  const razasDisponibles =
+    form.especie === "Perro"
+      ? perros
+      : form.especie === "Gato"
+      ? gatos
+      : [];
+
+  const handleChange = (e: any) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+  };
+
+  const handleSubmit = async (e: any) => {
+    e.preventDefault();
+
+    try {
+      const token = localStorage.getItem("token");
+
+      const res = await fetch("http://localhost:4000/mascotas/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(form),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        router.push("/mascotas");
+      } else {
+        alert(data.message || "Error registrando mascota");
+      }
+    } catch (error) {
+      alert("Error conectando con el servidor");
+    }
+  };
+
+  return (
+    <div className="flex justify-center items-center py-16 bg-gray-50 min-h-screen">
+      <div className="bg-white shadow-lg p-10 rounded-xl w-full max-w-lg">
+        <h2 className="text-3xl font-bold text-center mb-6 text-gray-800">
+          Registrar mascota
+        </h2>
+
+        <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+          <input
+            type="text"
+            name="nombre"
+            placeholder="Nombre"
+            className="border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+            value={form.nombre}
+            onChange={handleChange}
+            required
+          />
+
+          <input
+            type="number"
+            name="edad"
+            placeholder="Edad"
+            className="border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+            value={form.edad}
+            onChange={handleChange}
+            required
+          />
+
+          {/* ESPECIE */}
+          <select
+            name="especie"
+            className="border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+            value={form.especie}
+            onChange={(e) => {
+              setForm({ ...form, especie: e.target.value, raza: "" });
+            }}
+            required
+          >
+            <option value="">Seleccionar especie</option>
+            <option value="Perro">Perro</option>
+            <option value="Gato">Gato</option>
+          </select>
+
+          {/* RAZA DINÁMICA */}
+          <select
+            name="raza"
+            className={`border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+              !form.especie ? "bg-gray-100 cursor-not-allowed" : ""
+            }`}
+            value={form.raza}
+            onChange={handleChange}
+            disabled={!form.especie}
+            required
+          >
+            <option value="">Seleccionar raza</option>
+            {razasDisponibles.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="number"
+            name="peso"
+            placeholder="Peso (kg)"
+            className="border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+            value={form.peso}
+            onChange={handleChange}
+            required
+          />
+
+          <button
+            type="submit"
+            className="bg-teal-600 hover:bg-teal-700 text-white py-3 rounded-lg font-semibold transition-all"
+          >
+            Registrar Mascota
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/notificaciones/page.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function NotificacionesPage() {
+  const router = useRouter();
+  const [notificaciones, setNotificaciones] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // 1. Cargar Notificaciones
+  const fetchNotificaciones = async () => {
+    const token = localStorage.getItem("token");
+    if (!token) return router.push("/login");
+
+    try {
+      const res = await fetch("http://localhost:4000/client/notifications", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setNotificaciones(data);
+      }
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchNotificaciones();
+  }, []);
+
+  // 2. Marcar como leída
+  const handleMarkRead = async (id: string, currentStatus: boolean) => {
+    if (currentStatus) return; // Si ya está leída, no hacemos nada
+
+    const token = localStorage.getItem("token");
+    try {
+      await fetch(`http://localhost:4000/client/notifications/${id}/read`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      // Actualizamos la lista localmente para que sea rápido
+      setNotificaciones((prev) =>
+        prev.map((n) => (n._id === id ? { ...n, isRead: true } : n))
+      );
+      // Forzamos actualización del Header (para que baje el contador rojo)
+      window.dispatchEvent(new Event("storage"));
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-3xl mx-auto">
+        <div className="flex items-center gap-4 mb-8">
+          <button
+            onClick={() => router.back()}
+            className="text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            ← Volver
+          </button>
+          <h1 className="text-3xl font-bold text-gray-800">
+            Mis Notificaciones 🔔
+          </h1>
+        </div>
+
+        {loading ? (
+          <p className="text-center text-gray-500">Cargando avisos...</p>
+        ) : notificaciones.length === 0 ? (
+          <div className="bg-white p-10 rounded-2xl shadow-sm text-center border border-dashed border-gray-300">
+            <p className="text-gray-500">No tienes notificaciones nuevas.</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {notificaciones.map((notif) => (
+              <div
+                key={notif._id}
+                onClick={() => handleMarkRead(notif._id, notif.isRead)}
+                className={`p-6 rounded-2xl border transition-all cursor-pointer flex gap-4 items-start
+                  ${
+                    notif.isRead
+                      ? "bg-white border-gray-100 opacity-70"
+                      : "bg-blue-50 border-blue-200 shadow-sm"
+                  }`}
+              >
+                <div
+                  className={`mt-1 w-3 h-3 rounded-full shrink-0 ${
+                    notif.isRead ? "bg-gray-300" : "bg-blue-500"
+                  }`}
+                ></div>
+                <div>
+                  <h3
+                    className={`font-bold text-lg ${
+                      notif.isRead ? "text-gray-600" : "text-blue-900"
+                    }`}
+                  >
+                    {notif.title}
+                  </h3>
+                  <p className="text-gray-600 mt-1">{notif.message}</p>
+                  <p className="text-xs text-gray-400 mt-3">
+                    {/* Fecha simulada o real si el backend la manda */}
+                    Recibido hace un momento
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/razas/page.tsx">
+import Link from "next/link";
+
+export default function RazasPage() {
+  return (
+    <main className="bg-white text-gray-900">
+
+      {/* HERO */}
+      <section className="py-32 border-b border-gray-200">
+        <div className="max-w-6xl mx-auto px-6">
+          <h1 className="text-4xl md:text-5xl font-semibold">
+            Razas de mascotas
+          </h1>
+          <p className="mt-6 max-w-3xl text-lg text-gray-600">
+            Conocer la raza de una mascota permite comprender mejor su
+            comportamiento, necesidades físicas y posibles predisposiciones
+            a ciertas condiciones de salud.
+          </p>
+        </div>
+      </section>
+
+      {/* BLOQUE EDUCATIVO */}
+      <section className="py-28 bg-gray-50">
+        <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-3 gap-12">
+
+          <div>
+            <h3 className="text-xl font-medium">
+              Características físicas
+            </h3>
+            <p className="mt-3 text-gray-600">
+              El tamaño, peso y conformación corporal influyen directamente
+              en la movilidad, el ejercicio recomendado y la alimentación.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-xl font-medium">
+              Comportamiento
+            </h3>
+            <p className="mt-3 text-gray-600">
+              Cada raza presenta tendencias conductuales propias que impactan
+              en la convivencia, el entrenamiento y la socialización.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-xl font-medium">
+              Salud y prevención
+            </h3>
+            <p className="mt-3 text-gray-600">
+              Algunas razas poseen mayor predisposición genética a
+              enfermedades específicas que requieren controles periódicos.
+            </p>
+          </div>
+
+        </div>
+      </section>
+
+      {/* LISTADO DE RAZAS */}
+      <section className="py-32">
+        <div className="max-w-6xl mx-auto px-6">
+
+          <h2 className="text-3xl font-semibold mb-16">
+            Razas más consultadas
+          </h2>
+
+          <div className="space-y-20">
+
+            {/* RAZA */}
+            <div className="grid md:grid-cols-2 gap-14 items-start border-b border-gray-200 pb-20">
+              <div>
+                <h3 className="text-2xl font-medium">
+                  Labrador Retriever
+                </h3>
+
+                <p className="mt-5 text-gray-600">
+                  Raza de gran tamaño, reconocida por su carácter sociable,
+                  inteligencia y alta energía. Es ideal para familias activas
+                  y requiere ejercicio físico regular para mantener una
+                  buena condición corporal.
+                </p>
+
+                <ul className="mt-6 space-y-2 text-gray-700">
+                  <li><strong>Tamaño:</strong> Grande</li>
+                  <li><strong>Nivel de actividad:</strong> Alto</li>
+                  <li><strong>Esperanza de vida:</strong> 10 a 12 años</li>
+                  <li><strong>Cuidados frecuentes:</strong> control de peso, articulaciones</li>
+                </ul>
+              </div>
+
+              <div className="h-72 bg-gray-200 flex items-center justify-center text-gray-500">
+                Imagen ilustrativa
+              </div>
+            </div>
+
+            {/* RAZA */}
+            <div className="grid md:grid-cols-2 gap-14 items-start border-b border-gray-200 pb-20">
+              <div>
+                <h3 className="text-2xl font-medium">
+                  Bulldog Francés
+                </h3>
+
+                <p className="mt-5 text-gray-600">
+                  Raza pequeña de temperamento tranquilo y afectuoso.
+                  Debido a su conformación braquicéfala, requiere especial
+                  atención respiratoria y cuidados frente a temperaturas elevadas.
+                </p>
+
+                <ul className="mt-6 space-y-2 text-gray-700">
+                  <li><strong>Tamaño:</strong> Pequeño</li>
+                  <li><strong>Nivel de actividad:</strong> Moderado</li>
+                  <li><strong>Esperanza de vida:</strong> 10 a 14 años</li>
+                  <li><strong>Cuidados frecuentes:</strong> respiración, calor</li>
+                </ul>
+              </div>
+
+              <div className="h-72 bg-gray-200 flex items-center justify-center text-gray-500">
+                Imagen ilustrativa
+              </div>
+            </div>
+
+            {/* RAZA */}
+            <div className="grid md:grid-cols-2 gap-14 items-start">
+              <div>
+                <h3 className="text-2xl font-medium">
+                  Gato Siamés
+                </h3>
+
+                <p className="mt-5 text-gray-600">
+                  Raza felina muy sociable, comunicativa y activa.
+                  Establece vínculos estrechos con sus cuidadores y
+                  necesita estimulación mental constante.
+                </p>
+
+                <ul className="mt-6 space-y-2 text-gray-700">
+                  <li><strong>Tamaño:</strong> Mediano</li>
+                  <li><strong>Nivel de actividad:</strong> Alto</li>
+                  <li><strong>Esperanza de vida:</strong> 12 a 15 años</li>
+                  <li><strong>Cuidados frecuentes:</strong> estrés, enriquecimiento ambiental</li>
+                </ul>
+              </div>
+
+              <div className="h-72 bg-gray-200 flex items-center justify-center text-gray-500">
+                Imagen ilustrativa
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      {/* CTA FINAL */}
+      <section className="py-32 bg-gray-900 text-white">
+        <div className="max-w-6xl mx-auto px-6 text-center">
+
+          <h2 className="text-3xl font-semibold">
+            ¿Querés saber si tu mascota se encuentra dentro de los parámetros esperados para su raza?
+          </h2>
+
+          <p className="mt-6 text-lg text-gray-300 max-w-3xl mx-auto">
+            Nuestra evaluación inteligente analiza edad, hábitos y características
+            generales para brindarte una orientación personalizada.
+          </p>
+
+          <Link href="/evaluar">
+            <button className="mt-10 px-12 py-4 bg-white text-gray-900 font-medium hover:bg-gray-100 transition">
+              Evaluar la salud de mi mascota
+            </button>
+          </Link>
+
+        </div>
+      </section>
+
+    </main>
+  );
+}
+</file>
+
+<file path="vetfront/app/turnos/page.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+
+export default function ClientTurnosPage() {
+  const router = useRouter();
+  const [turnos, setTurnos] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchMyTurnos = async () => {
+      const token = localStorage.getItem("token");
+      if (!token) return router.push("/login");
+
+      try {
+        // Llamamos al endpoint BLINDADO (solo devuelve los míos)
+        const res = await fetch("http://localhost:4000/client/appointments", {
+          headers: {
+            Authorization: `Bearer ${token}`, // El token lleva mi ID
+          },
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          setTurnos(data);
+        }
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchMyTurnos();
+  }, []);
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "pending":
+        return "bg-yellow-100 text-yellow-700 border-yellow-200";
+      case "confirmed":
+        return "bg-blue-100 text-blue-700 border-blue-200";
+      case "completed":
+        return "bg-green-100 text-green-700 border-green-200";
+      case "cancelled":
+        return "bg-red-100 text-red-700 border-red-200";
+      default:
+        return "bg-gray-100 text-gray-700";
+    }
+  };
+
+  const getStatusText = (status: string) => {
+    const map: any = {
+      pending: "⏳ Pendiente",
+      confirmed: "👍 Confirmado",
+      completed: "✅ Finalizado",
+      cancelled: "❌ Cancelado",
+    };
+    return map[status] || status;
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-4xl mx-auto">
+        {/* ENCABEZADO CLIENTE */}
+        <div className="flex justify-between items-center mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-800">Mis Turnos</h1>
+            <p className="text-gray-500">
+              Historial de visitas y próximas citas.
+            </p>
+          </div>
+          <Link href="/turnos/reservar">
+            <button className="bg-teal-600 text-white px-6 py-3 rounded-xl shadow hover:bg-teal-700 transition-all font-semibold flex items-center gap-2">
+              <span>+</span> Reservar Turno
+            </button>
+          </Link>
+        </div>
+
+        {/* LISTA DE TARJETAS */}
+        {loading ? (
+          <p className="text-center text-gray-500 mt-10">
+            Cargando tus citas...
+          </p>
+        ) : turnos.length === 0 ? (
+          <div className="text-center py-16 bg-white rounded-2xl border border-dashed border-gray-300">
+            <div className="text-4xl mb-4">📅</div>
+            <h3 className="text-lg font-medium text-gray-900">
+              No tienes turnos agendados
+            </h3>
+            <p className="text-gray-500 mb-6">
+              ¿Tu mascota necesita una revisión?
+            </p>
+            <Link
+              href="/turnos/reservar"
+              className="text-teal-600 font-semibold hover:underline"
+            >
+              Solicitar mi primer turno &rarr;
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {turnos.map((turno) => (
+              <div
+                key={turno._id}
+                className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-shadow"
+              >
+                {/* INFO PRINCIPAL */}
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 bg-teal-50 text-teal-600 rounded-full flex items-center justify-center text-2xl shrink-0">
+                    {turno.Mascota?.especie === "Gato" ? "🐱" : "🐶"}
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-lg text-gray-800">
+                      {turno.Mascota?.nombre || "Mascota"}
+                    </h3>
+                    <p className="text-gray-600 font-medium">{turno.reason}</p>
+                    <p className="text-sm text-gray-400 mt-1">
+                      📅 {new Date(turno.date).toLocaleDateString()} • 🕒{" "}
+                      {new Date(turno.date).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </p>
+                  </div>
+                </div>
+
+                {/* ESTADO */}
+                <div
+                  className={`px-4 py-2 rounded-lg text-sm font-bold border ${getStatusColor(
+                    turno.status
+                  )}`}
+                >
+                  {getStatusText(turno.status)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/turnos/reservar/page.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function ReservarPage() {
+  const router = useRouter();
+  const [mascotas, setMascotas] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Estado del formulario
+  const [form, setForm] = useState({
+    Mascota: "", // ID de la mascota
+    reason: "",
+    date: "",
+    notes: "",
+  });
+
+  // 1. Cargar las mascotas del usuario para el selector
+  useEffect(() => {
+    const fetchMascotas = async () => {
+      const token = localStorage.getItem("token");
+      if (!token) return router.push("/login");
+
+      try {
+        const res = await fetch("http://localhost:4000/mascotas", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setMascotas(data.mascotas || []);
+        }
+      } catch (error) {
+        console.error("Error cargando mascotas", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchMascotas();
+  }, []);
+
+  // 2. Enviar el formulario (POST)
+  const handleSubmit = async (e: any) => {
+    e.preventDefault();
+    const token = localStorage.getItem("token");
+
+    try {
+      const res = await fetch("http://localhost:4000/client/appointments", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(form),
+      });
+
+      if (res.ok) {
+        alert("✅ ¡Turno reservado con éxito!");
+        router.push("/turnos"); // Volver a la lista
+      } else {
+        const err = await res.json();
+        alert("❌ Error: " + err.message);
+      }
+    } catch (error) {
+      alert("Error de conexión");
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-8 flex justify-center">
+      <div className="bg-white p-8 rounded-xl shadow-lg w-full max-w-lg">
+        <h1 className="text-2xl font-bold text-gray-800 mb-6 text-center">
+          Reservar Nuevo Turno 📅
+        </h1>
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* SELECTOR DE MASCOTA */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Mascota
+            </label>
+            <select
+              className="w-full border p-3 rounded-lg focus:ring-2 focus:ring-teal-500 outline-none"
+              value={form.Mascota}
+              onChange={(e) => setForm({ ...form, Mascota: e.target.value })}
+              required
+            >
+              <option value="">-- Elige a tu mascota --</option>
+              {mascotas.length > 0 ? (
+                mascotas.map((m) => (
+                  <option key={m._id} value={m._id}>
+                    {m.nombre} ({m.especie})
+                  </option>
+                ))
+              ) : (
+                <option disabled>No tienes mascotas registradas</option>
+              )}
+            </select>
+            {mascotas.length === 0 && !loading && (
+              <p className="text-xs text-red-500 mt-1">
+                Primero debes registrar una mascota.
+              </p>
+            )}
+          </div>
+
+          {/* MOTIVO */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Motivo de la visita
+            </label>
+            <input
+              type="text"
+              className="w-full border p-3 rounded-lg focus:ring-2 focus:ring-teal-500 outline-none"
+              placeholder="Ej: Vacunación, Consulta general..."
+              value={form.reason}
+              onChange={(e) => setForm({ ...form, reason: e.target.value })}
+              required
+            />
+          </div>
+
+          {/* FECHA */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Fecha deseada
+            </label>
+            <input
+              type="datetime-local"
+              className="w-full border p-3 rounded-lg focus:ring-2 focus:ring-teal-500 outline-none"
+              value={form.date}
+              onChange={(e) => setForm({ ...form, date: e.target.value })}
+              required
+            />
+          </div>
+
+          {/* NOTAS */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Notas adicionales (Opcional)
+            </label>
+            <textarea
+              className="w-full border p-3 rounded-lg focus:ring-2 focus:ring-teal-500 outline-none h-24"
+              placeholder="¿Algo más que debamos saber?"
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+            ></textarea>
+          </div>
+
+          {/* BOTONES */}
+          <div className="flex gap-3 pt-4">
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="w-1/3 bg-gray-200 text-gray-700 py-3 rounded-lg font-semibold hover:bg-gray-300 transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="w-2/3 bg-teal-600 text-white py-3 rounded-lg font-semibold hover:bg-teal-700 transition-colors shadow-md"
+            >
+              Solicitar Turno
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/vacunas/page.tsx">
+import Link from "next/link";
+
+export default function VacunasPage() {
+  return (
+    <main className="bg-white text-gray-900">
+
+      {/* HERO */}
+      <section className="py-32 border-b border-gray-200">
+        <div className="max-w-6xl mx-auto px-6">
+          <h1 className="text-4xl md:text-5xl font-semibold">
+            Vacunación en mascotas
+          </h1>
+          <p className="mt-6 max-w-3xl text-lg text-gray-600">
+            La vacunación es una de las herramientas más importantes para
+            prevenir enfermedades graves y proteger la salud de perros y gatos
+            a lo largo de toda su vida.
+          </p>
+        </div>
+      </section>
+
+      {/* IMPORTANCIA */}
+      <section className="py-28 bg-gray-50">
+        <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-3 gap-12">
+
+          <div>
+            <h3 className="text-xl font-medium">
+              Prevención
+            </h3>
+            <p className="mt-3 text-gray-600">
+              Las vacunas ayudan a prevenir enfermedades infecciosas
+              potencialmente mortales o de alto impacto sanitario.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-xl font-medium">
+              Salud pública
+            </h3>
+            <p className="mt-3 text-gray-600">
+              Algunas enfermedades pueden transmitirse a humanos.
+              Mantener el calendario al día protege a toda la comunidad.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-xl font-medium">
+              Seguimiento veterinario
+            </h3>
+            <p className="mt-3 text-gray-600">
+              La vacunación periódica permite detectar problemas de salud
+              de forma temprana durante los controles.
+            </p>
+          </div>
+
+        </div>
+      </section>
+
+      {/* CALENDARIO ORIENTATIVO */}
+      <section className="py-32">
+        <div className="max-w-6xl mx-auto px-6">
+
+          <h2 className="text-3xl font-semibold mb-16">
+            Calendario orientativo de vacunación
+          </h2>
+
+          <div className="space-y-20">
+
+            {/* PERROS */}
+            <div className="border-b border-gray-200 pb-20">
+              <h3 className="text-2xl font-medium">
+                Perros
+              </h3>
+
+              <ul className="mt-6 space-y-4 text-gray-700">
+                <li><strong>45 días:</strong> Moquillo, Parvovirus</li>
+                <li><strong>60 días:</strong> Refuerzo múltiple</li>
+                <li><strong>90 días:</strong> Triple o séxtuple</li>
+                <li><strong>120 días:</strong> Antirrábica</li>
+                <li><strong>Anual:</strong> Refuerzos según indicación profesional</li>
+              </ul>
+            </div>
+
+            {/* GATOS */}
+            <div>
+              <h3 className="text-2xl font-medium">
+                Gatos
+              </h3>
+
+              <ul className="mt-6 space-y-4 text-gray-700">
+                <li><strong>60 días:</strong> Triple felina</li>
+                <li><strong>90 días:</strong> Refuerzo triple felina</li>
+                <li><strong>120 días:</strong> Antirrábica</li>
+                <li><strong>Anual:</strong> Refuerzos según estilo de vida</li>
+              </ul>
+            </div>
+
+          </div>
+
+        </div>
+      </section>
+
+      {/* ACLARACIÓN PROFESIONAL */}
+      <section className="py-28 bg-gray-50">
+        <div className="max-w-6xl mx-auto px-6">
+
+          <h3 className="text-2xl font-medium">
+            Información importante
+          </h3>
+
+          <p className="mt-6 max-w-3xl text-gray-700 text-lg">
+            Los calendarios de vacunación pueden variar según la edad,
+            el estado de salud, el entorno y la región. Esta información
+            es orientativa y no reemplaza la consulta con un profesional veterinario.
+          </p>
+
+        </div>
+      </section>
+
+      {/* CTA FINAL */}
+      <section className="py-32 bg-gray-900 text-white">
+        <div className="max-w-6xl mx-auto px-6 text-center">
+
+          <h2 className="text-3xl font-semibold">
+            ¿Querés saber si tu mascota tiene su vacunación al día?
+          </h2>
+
+          <p className="mt-6 text-lg text-gray-300 max-w-3xl mx-auto">
+            Nuestra evaluación inteligente puede ayudarte a revisar
+            su situación general y orientarte sobre próximos pasos.
+          </p>
+
+          <Link href="/evaluar">
+            <button className="mt-10 px-12 py-4 bg-white text-gray-900 font-medium hover:bg-gray-100 transition">
+              Evaluar a mi mascota
+            </button>
+          </Link>
+
+        </div>
+      </section>
+
+    </main>
+  );
+}
+</file>
+
+<file path="vetfront/eslint.config.mjs">
+import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTs from "eslint-config-next/typescript";
+
+const eslintConfig = defineConfig([
+  ...nextVitals,
+  ...nextTs,
+  // Override default ignores of eslint-config-next.
+  globalIgnores([
+    // Default ignores of eslint-config-next:
+    ".next/**",
+    "out/**",
+    "build/**",
+    "next-env.d.ts",
+  ]),
+]);
+
+export default eslintConfig;
+</file>
+
+<file path="vetfront/next.config.ts">
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  /* config options here */
+};
+
+export default nextConfig;
+</file>
+
+<file path="vetfront/postcss.config.mjs">
+const config = {
+  plugins: {
+    "@tailwindcss/postcss": {},
+  },
+};
+
+export default config;
+</file>
+
+<file path="vetfront/public/file.svg">
+<svg fill="none" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M14.5 13.5V5.41a1 1 0 0 0-.3-.7L9.8.29A1 1 0 0 0 9.08 0H1.5v13.5A2.5 2.5 0 0 0 4 16h8a2.5 2.5 0 0 0 2.5-2.5m-1.5 0v-7H8v-5H3v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1M9.5 5V2.12L12.38 5zM5.13 5h-.62v1.25h2.12V5zm-.62 3h7.12v1.25H4.5zm.62 3h-.62v1.25h7.12V11z" clip-rule="evenodd" fill="#666" fill-rule="evenodd"/></svg>
+</file>
+
+<file path="vetfront/public/globe.svg">
+<svg fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><g clip-path="url(#a)"><path fill-rule="evenodd" clip-rule="evenodd" d="M10.27 14.1a6.5 6.5 0 0 0 3.67-3.45q-1.24.21-2.7.34-.31 1.83-.97 3.1M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16m.48-1.52a7 7 0 0 1-.96 0H7.5a4 4 0 0 1-.84-1.32q-.38-.89-.63-2.08a40 40 0 0 0 3.92 0q-.25 1.2-.63 2.08a4 4 0 0 1-.84 1.31zm2.94-4.76q1.66-.15 2.95-.43a7 7 0 0 0 0-2.58q-1.3-.27-2.95-.43a18 18 0 0 1 0 3.44m-1.27-3.54a17 17 0 0 1 0 3.64 39 39 0 0 1-4.3 0 17 17 0 0 1 0-3.64 39 39 0 0 1 4.3 0m1.1-1.17q1.45.13 2.69.34a6.5 6.5 0 0 0-3.67-3.44q.65 1.26.98 3.1M8.48 1.5l.01.02q.41.37.84 1.31.38.89.63 2.08a40 40 0 0 0-3.92 0q.25-1.2.63-2.08a4 4 0 0 1 .85-1.32 7 7 0 0 1 .96 0m-2.75.4a6.5 6.5 0 0 0-3.67 3.44 29 29 0 0 1 2.7-.34q.31-1.83.97-3.1M4.58 6.28q-1.66.16-2.95.43a7 7 0 0 0 0 2.58q1.3.27 2.95.43a18 18 0 0 1 0-3.44m.17 4.71q-1.45-.12-2.69-.34a6.5 6.5 0 0 0 3.67 3.44q-.65-1.27-.98-3.1" fill="#666"/></g><defs><clipPath id="a"><path fill="#fff" d="M0 0h16v16H0z"/></clipPath></defs></svg>
+</file>
+
+<file path="vetfront/public/next.svg">
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 394 80"><path fill="#000" d="M262 0h68.5v12.7h-27.2v66.6h-13.6V12.7H262V0ZM149 0v12.7H94v20.4h44.3v12.6H94v21h55v12.6H80.5V0h68.7zm34.3 0h-17.8l63.8 79.4h17.9l-32-39.7 32-39.6h-17.9l-23 28.6-23-28.6zm18.3 56.7-9-11-27.1 33.7h17.8l18.3-22.7z"/><path fill="#000" d="M81 79.3 17 0H0v79.3h13.6V17l50.2 62.3H81Zm252.6-.4c-1 0-1.8-.4-2.5-1s-1.1-1.6-1.1-2.6.3-1.8 1-2.5 1.6-1 2.6-1 1.8.3 2.5 1a3.4 3.4 0 0 1 .6 4.3 3.7 3.7 0 0 1-3 1.8zm23.2-33.5h6v23.3c0 2.1-.4 4-1.3 5.5a9.1 9.1 0 0 1-3.8 3.5c-1.6.8-3.5 1.3-5.7 1.3-2 0-3.7-.4-5.3-1s-2.8-1.8-3.7-3.2c-.9-1.3-1.4-3-1.4-5h6c.1.8.3 1.6.7 2.2s1 1.2 1.6 1.5c.7.4 1.5.5 2.4.5 1 0 1.8-.2 2.4-.6a4 4 0 0 0 1.6-1.8c.3-.8.5-1.8.5-3V45.5zm30.9 9.1a4.4 4.4 0 0 0-2-3.3 7.5 7.5 0 0 0-4.3-1.1c-1.3 0-2.4.2-3.3.5-.9.4-1.6 1-2 1.6a3.5 3.5 0 0 0-.3 4c.3.5.7.9 1.3 1.2l1.8 1 2 .5 3.2.8c1.3.3 2.5.7 3.7 1.2a13 13 0 0 1 3.2 1.8 8.1 8.1 0 0 1 3 6.5c0 2-.5 3.7-1.5 5.1a10 10 0 0 1-4.4 3.5c-1.8.8-4.1 1.2-6.8 1.2-2.6 0-4.9-.4-6.8-1.2-2-.8-3.4-2-4.5-3.5a10 10 0 0 1-1.7-5.6h6a5 5 0 0 0 3.5 4.6c1 .4 2.2.6 3.4.6 1.3 0 2.5-.2 3.5-.6 1-.4 1.8-1 2.4-1.7a4 4 0 0 0 .8-2.4c0-.9-.2-1.6-.7-2.2a11 11 0 0 0-2.1-1.4l-3.2-1-3.8-1c-2.8-.7-5-1.7-6.6-3.2a7.2 7.2 0 0 1-2.4-5.7 8 8 0 0 1 1.7-5 10 10 0 0 1 4.3-3.5c2-.8 4-1.2 6.4-1.2 2.3 0 4.4.4 6.2 1.2 1.8.8 3.2 2 4.3 3.4 1 1.4 1.5 3 1.5 5h-5.8z"/></svg>
+</file>
+
+<file path="vetfront/public/vercel.svg">
+<svg fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1155 1000"><path d="m577.3 0 577.4 1000H0z" fill="#fff"/></svg>
+</file>
+
+<file path="vetfront/public/window.svg">
+<svg fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill-rule="evenodd" clip-rule="evenodd" d="M1.5 2.5h13v10a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1zM0 1h16v11.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 0 12.5zm3.75 4.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5M7 4.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0m1.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5" fill="#666"/></svg>
+</file>
+
+<file path="vetfront/README.md">
+This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+
+## Getting Started
+
+First, run the development server:
+
+```bash
+npm run dev
+# or
+yarn dev
+# or
+pnpm dev
+# or
+bun dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+
+You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+
+This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+
+## Learn More
+
+To learn more about Next.js, take a look at the following resources:
+
+- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
+- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+
+You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+
+## Deploy on Vercel
+
+The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+
+Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+</file>
+
+<file path="vetfront/tsconfig.json">
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    "**/*.mts"
+  ],
+  "exclude": ["node_modules"]
+}
+</file>
+
+<file path=".gitignore">
+node_modules/
+package-lock.json/
+package.json/
+</file>
+
+<file path="config/db.ts">
+import mongoose from "mongoose";
+const mongoDBUri = process.env.MONGO_URI;
+if (!mongoDBUri) {
+  throw new Error("MONGO_URI is not defined in environment variables");
+}
+
+export const connectDB = async () => {
+  try {
+    await mongoose.connect(mongoDBUri);
+    console.log("Connected to MongoDB");
+    } catch (error) {
+        console.error("Error connecting to MongoDB:", error);
+    }   
+}
+</file>
+
+<file path="src/config/db.ts">
+import mongoose from "mongoose";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+export const connectDB = async () => {
+  try {
+    const uri = process.env.MONGO_URI;
+    if (!uri) throw new Error("Falta MONGO_URI en el archivo .env");
+
+    await mongoose.connect(uri);
+    console.log("✅ Conectado a MongoDB (Joaquín)");
+  } catch (error) {
+    console.error("❌ Error conectando a MongoDB:", error);
+  }
+};
+</file>
+
+<file path="src/controllers/notification.controller.ts">
+import { Request, Response } from "express";
+import notificationModel from "../models/notification.model";
+import User from "../models/usuario.model"; // IMPORTAR ESTO
+import { sendEmailNotification } from "../services/email.services"; // IMPORTAR ESTO
+
+// --- TUS FUNCIONES ANTERIORES (SE QUEDAN IGUAL) ---
+
+export const getMyNotifications = async (req: Request, res: Response) => {
+  try {
+    const { clientId } = req.body;
+    const notifications = await notificationModel.find({ client: clientId });
+    res.json(notifications);
+  } catch (error) {
+    res.status(500).json({ message: "Error al buscar notificaciones" });
+  }
+};
+
+export const markAsRead = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const notificationUpdated = await notificationModel.findByIdAndUpdate(
+      id,
+      { isRead: true },
+      { new: true }
+    );
+    res.json(notificationUpdated);
+  } catch (error) {
+    res.status(500).json({ mensaje: "Error al actualizar la notificacion" });
+  }
+};
+
+// --- NUEVA FUNCIÓN AGREGADA ---
+
+export const sendNotificationToClient = async (req: Request, res: Response) => {
+  try {
+    const { clientId, title, message } = req.body;
+
+    if (!clientId || !title || !message) {
+      return res
+        .status(400)
+        .json({ message: "Faltan datos (cliente, título o mensaje)" });
+    }
+
+    // 1. Guardar en Base de Datos (Campanita)
+    const newNotification = new notificationModel({
+      client: clientId,
+      title,
+      message,
+      isRead: false,
+    });
+    await newNotification.save();
+
+    // 2. Enviar Email (Gmail)
+    const client = await User.findById(clientId);
+
+    if (client && client.email) {
+      await sendEmailNotification(client.email, `VetCare: ${title}`, message);
+    }
+
+    res.status(201).json({
+      message: "Enviado correctamente",
+      notification: newNotification,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Error al enviar la notificación" });
+  }
+};
+</file>
+
+<file path="src/models/appointment.model.ts">
+import { Schema, model, Document } from "mongoose";
+
+export interface IAppointment extends Document {
+  client: Schema.Types.ObjectId; // El dueno (usuario)
+  Mascota: Schema.Types.ObjectId; //mascota
+  date: Date; // date
+  reason: string; // motivo
+  notes?: string; // notas adicionales
+  status: "pending" | "confirmed" | "cancelled" | "completed";
+}
+
+const appointmentSchema = new Schema<IAppointment>(
+  {
+    client: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    Mascota: {
+      type: Schema.Types.ObjectId,
+      ref: "Mascota", //aca depende como naza llamae a su pet
+      required: true,
+    },
+    date: {
+      type: Date,
+      required: true,
+    },
+    reason: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    notes: {
+      type: String,
+      trim: true,
+    },
+    status: {
+      type: String,
+      enum: ["pending", "confirmed", "cancelled", "completed"],
+      default: "pending",
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+export default model<IAppointment>("Appointment", appointmentSchema);
+</file>
+
+<file path="src/routes/appointment.routes.ts">
+import { Router } from "express";
+import {
+  createAppointment,
+  getMyAppointments,
+  getAllAppointments,
+  updateAppointmentStatus, // <--- IMPORTAR ESTO
+} from "../controllers/appointment.controller";
+// Importamos ambos middlewares
+import { verifyToken, isAdmin } from "../middlewares/verifyToken";
+
+const router = Router();
+
+router.patch("/:id", verifyToken, isAdmin, updateAppointmentStatus);
+
+// CLIENTE: Ver MIS turnos (Solo necesita Token)
+router.get("/", verifyToken, getMyAppointments);
+
+// CLIENTE: Crear turno (Solo necesita Token)
+router.post("/", verifyToken, createAppointment);
+
+// 🚨 ADMIN: Ver TODOS (Necesita Token Y ser Admin) 🚨
+router.get("/admin/all", verifyToken, isAdmin, getAllAppointments);
+
+export default router;
+</file>
+
+<file path="vetfront/app/globals.css">
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.15s ease-out;
+}
+</file>
+
+<file path="vetfront/app/layout.tsx">
+import "./globals.css";
+import Header from "@/components/header";
+
+export const metadata = {
+  title: "VetCare",
+  description: "Evaluación y cuidado de mascotas con IA",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="es">
+      <body className="bg-gray-50 text-gray-900 antialiased min-h-screen">
+        
+        <Header />
+        {children}
+      </body>
+    </html>
+  );
+}
+</file>
+
+<file path="vetfront/app/login/page.tsx">
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function LoginPage() {
+  const router = useRouter();
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const res = await fetch("http://localhost:4000/client/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      alert(data.message || "Error al iniciar sesión");
+      return;
+    }
+
+    // si todo ok:
+    alert("Login exitoso");
+
+    // si tu backend devuelve user, guardalo
+    if (data.token) {
+      localStorage.setItem("token", data.token);
+    }
+    if (data.user) {
+      localStorage.setItem("user", JSON.stringify(data.user));
+    }
+
+    router.push("/");
+    window.dispatchEvent(new Event("storage"));
+  };
+
+  return (
+    <main className="min-h-screen flex items-center justify-center bg-gray-100">
+      <form
+        onSubmit={handleLogin}
+        className="bg-white p-8 rounded-xl shadow w-96 flex flex-col gap-4"
+      >
+        <h2 className="text-2xl font-bold text-center text-teal-600">
+          Iniciar sesión
+        </h2>
+
+        <input
+          className="border p-2 rounded"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+
+        <input
+          type="password"
+          className="border p-2 rounded"
+          placeholder="Contraseña"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+
+        <button className="bg-teal-600 text-white py-2 rounded">
+          Entrar
+        </button>
+      </form>
+    </main>
+  );
+}
+</file>
+
+<file path="vetfront/app/mascotas/page.tsx">
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation"; // Importamos useRouter para navegar
+
+export default function MascotasPage() {
+  const router = useRouter(); // Inicializamos el router
+  const [mascotas, setMascotas] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Modal + edición
+  const [openModal, setOpenModal] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const [form, setForm] = useState({
+    nombre: "",
+    edad: "",
+    raza: "",
+    peso: "",
+    especie: "",
+  });
+
+  // RAZAS (Listas predefinidas para facilitar la carga)
+  const perros = [
+    "Labrador Retriever",
+    "Golden Retriever",
+    "Bulldog Francés",
+    "Pastor Alemán",
+    "Poodle",
+    "Beagle",
+    "Rottweiler",
+    "Yorkshire Terrier",
+    "Boxer",
+    "Doberman",
+    "Chihuahua",
+    "Shih Tzu",
+    "Border Collie",
+    "Pug",
+    "Schnauzer",
+    "Husky Siberiano",
+    "Dálmata",
+    "Cocker Spaniel",
+    "Bulldog Inglés",
+    "Akita Inu",
+  ];
+
+  const gatos = [
+    "Persa",
+    "Maine Coon",
+    "Siames",
+    "Bengalí",
+    "Siberiano",
+    "British Shorthair",
+    "Ragdoll",
+    "Sphynx",
+    "Angora Turco",
+    "Azul Ruso",
+  ];
+
+  const razasDisponibles =
+    form.especie === "Perro" ? perros : form.especie === "Gato" ? gatos : [];
+
+  // 1. CARGAR MASCOTAS
+  const loadMascotas = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch("http://localhost:4000/mascotas", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      setMascotas(data.mascotas || []);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadMascotas();
+  }, []);
+
+  // Abrir modal (nuevo)
+  const handleNew = () => {
+    setEditingId(null);
+    setForm({
+      nombre: "",
+      edad: "",
+      raza: "",
+      peso: "",
+      especie: "",
+    });
+    setOpenModal(true);
+  };
+
+  // Abrir modal (editar)
+  const handleEdit = (m: any) => {
+    setEditingId(m._id);
+    setForm({
+      nombre: m.nombre,
+      edad: m.edad,
+      raza: m.raza,
+      peso: m.peso,
+      especie: m.especie,
+    });
+    setOpenModal(true);
+  };
+
+  // Guardar (POST o PUT)
+  const handleSubmit = async (e: any) => {
+    e.preventDefault();
+
+    const token = localStorage.getItem("token");
+    const method = editingId ? "PUT" : "POST";
+    const url = editingId
+      ? `http://localhost:4000/mascotas/${editingId}`
+      : `http://localhost:4000/mascotas`;
+
+    const res = await fetch(url, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(form),
+    });
+
+    if (res.ok) {
+      setOpenModal(false);
+      loadMascotas();
+    }
+  };
+
+  // Eliminar
+  const handleDelete = async (m: any) => {
+    if (!confirm(`¿Eliminar a ${m.nombre}?`)) return;
+
+    const token = localStorage.getItem("token");
+
+    await fetch(`http://localhost:4000/mascotas/${m._id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    loadMascotas();
+  };
+
+  if (loading)
+    return <p className="p-10 text-center text-gray-700">Cargando...</p>;
+
+  return (
+    <div className="bg-gradient-to-b from-gray-50 to-gray-100 min-h-screen py-12 px-6">
+      <div className="max-w-5xl mx-auto">
+        {/* HEADER */}
+        <div className="flex justify-between items-center mb-10">
+          <h1 className="text-4xl font-extrabold text-gray-800">
+            Mis mascotas 🐾
+          </h1>
+
+          <button
+            onClick={handleNew}
+            className="bg-teal-600 text-white px-5 py-2 rounded-lg shadow hover:bg-teal-700 transform transition-all hover:scale-105"
+          >
+            + Registrar mascota
+          </button>
+        </div>
+
+        {/* MODAL */}
+        {openModal && (
+          <div className="fixed inset-0 bg-black/40 flex justify-center items-center z-50">
+            <div className="bg-white w-full max-w-lg p-8 rounded-2xl shadow-xl animate-fade-in">
+              <h2 className="text-2xl font-bold mb-6 text-gray-800">
+                {editingId ? "Editar mascota" : "Registrar mascota"}
+              </h2>
+
+              <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+                <input
+                  name="nombre"
+                  value={form.nombre}
+                  onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                  placeholder="Nombre"
+                  className="border p-3 rounded-lg"
+                  required
+                />
+
+                <input
+                  type="number"
+                  name="edad"
+                  value={form.edad}
+                  onChange={(e) => setForm({ ...form, edad: e.target.value })}
+                  placeholder="Edad"
+                  className="border p-3 rounded-lg"
+                  required
+                />
+
+                <select
+                  name="especie"
+                  value={form.especie}
+                  onChange={(e) =>
+                    setForm({ ...form, especie: e.target.value, raza: "" })
+                  }
+                  className="border p-3 rounded-lg"
+                  required
+                >
+                  <option value="">Seleccionar especie</option>
+                  <option value="Perro">Perro</option>
+                  <option value="Gato">Gato</option>
+                </select>
+
+                <select
+                  name="raza"
+                  value={form.raza}
+                  disabled={!form.especie}
+                  onChange={(e) => setForm({ ...form, raza: e.target.value })}
+                  className="border p-3 rounded-lg"
+                  required
+                >
+                  <option value="">Seleccionar raza</option>
+                  {razasDisponibles.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+
+                <input
+                  type="number"
+                  name="peso"
+                  value={form.peso}
+                  onChange={(e) => setForm({ ...form, peso: e.target.value })}
+                  placeholder="Peso (kg)"
+                  className="border p-3 rounded-lg"
+                  required
+                />
+
+                <div className="flex justify-end gap-3 mt-4">
+                  <button
+                    type="button"
+                    onClick={() => setOpenModal(false)}
+                    className="px-4 py-2 bg-gray-300 rounded-lg"
+                  >
+                    Cancelar
+                  </button>
+
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700"
+                  >
+                    {editingId ? "Guardar cambios" : "Registrar"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* LISTA DE MASCOTAS */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
+          {mascotas.map((m: any) => (
+            <div
+              key={m._id}
+              className="bg-white p-6 shadow-md rounded-2xl text-center hover:shadow-lg transition-all hover:-translate-y-1 cursor-pointer"
+              // Si quisieras una página de detalle general, descomenta esto:
+              // onClick={() => router.push(`/mascotas/${m._id}`)}
+            >
+              {/* Avatar */}
+              <img
+                src={`https://api.dicebear.com/7.x/pixel-art/svg?seed=${m.nombre}`}
+                className="w-24 h-24 mx-auto rounded-full border-4 border-teal-500 shadow mb-4"
+                alt={m.nombre}
+              />
+
+              <h2 className="text-xl font-bold text-gray-800">{m.nombre}</h2>
+              <p className="text-gray-600">
+                {m.especie} • {m.raza}
+              </p>
+              <p className="text-gray-500 text-sm mt-1">Edad: {m.edad} años</p>
+              <p className="text-gray-500 text-sm">Peso: {m.peso} kg</p>
+
+              {/* BOTONES DE ACCIÓN */}
+              <div
+                className="flex flex-wrap justify-center gap-2 mt-5"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* BOTÓN PESO */}
+                <button
+                  onClick={() => router.push(`/mascotas/${m._id}/peso`)}
+                  className="text-teal-600 font-bold hover:bg-teal-50 px-3 py-1 rounded transition-colors flex items-center gap-1 border border-teal-100"
+                  title="Ver historial de peso"
+                >
+                  ⚖️ Peso
+                </button>
+
+                {/* BOTÓN MEDICACIÓN */}
+                <button
+                  onClick={() => router.push(`/mascotas/${m._id}/medicacion`)}
+                  className="text-indigo-600 font-bold hover:bg-indigo-50 px-3 py-1 rounded transition-colors flex items-center gap-1 border border-indigo-100"
+                  title="Ver medicación"
+                >
+                  💊 Meds
+                </button>
+
+                {/* BOTÓN EDITAR */}
+                <button
+                  onClick={() => handleEdit(m)}
+                  className="text-blue-600 font-semibold hover:underline px-2"
+                >
+                  Editar
+                </button>
+
+                {/* BOTÓN ELIMINAR */}
+                <button
+                  onClick={() => handleDelete(m)}
+                  className="text-red-600 font-semibold hover:underline px-2"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="vetfront/app/register/page.tsx">
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function RegisterPage() {
+  const router = useRouter();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const res = await fetch("http://localhost:4000/client/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, password }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      alert(data.message || "Error al registrarse");
+      return;
+    }
+
+    alert("Registro exitoso");
+
+    if (data.token) {
+      localStorage.setItem("token", data.token);
+    }
+    if (data.user) {
+      localStorage.setItem("user", JSON.stringify(data.user));
+    }
+    window.dispatchEvent(new Event("storage"));
+    router.push("/");
+  };
+
+  return (
+    <main className="min-h-screen flex items-center justify-center bg-gray-100">
+      <form
+        onSubmit={handleRegister}
+        className="bg-white p-8 rounded-xl shadow w-96 flex flex-col gap-4"
+      >
+        <h2 className="text-2xl font-bold text-center text-teal-600">
+          Crear cuenta
+        </h2>
+
+        <input
+          className="border p-2 rounded"
+          placeholder="Nombre"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+
+        <input
+          className="border p-2 rounded"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+
+        <input
+          type="password"
+          className="border p-2 rounded"
+          placeholder="Contraseña"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+
+        <button className="bg-teal-600 text-white py-2 rounded">
+          Registrarse
+        </button>
+      </form>
+    </main>
+  );
+}
+</file>
+
+<file path="vetfront/package.json">
+{
+  "name": "vetfront",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "next": "16.0.5",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "recharts": "^3.5.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.0.5",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}
+</file>
+
+<file path="tsconfig.json">
+{
+	"compilerOptions": {
+		"target": "ES2020",
+		"module": "commonjs",
+		"lib": ["ES2020"],
+		"outDir": "./dist",
+		"rootDir": "./src",
+		"strict": true,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"forceConsistentCasingInFileNames": true,
+		"resolveJsonModule": true
+	},
+	"include": ["src/**/*.ts", "src/server.ts"],
+	"exclude": ["node_modules"]
+}
+</file>
+
+<file path="vetfront/components/header.tsx">
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+
+export default function Header() {
+  const router = useRouter();
+  const [user, setUser] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [openMenu, setOpenMenu] = useState(false);
+  const [openNotif, setOpenNotif] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  // Load user on mount
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    const userData = localStorage.getItem("user");
+    if (token && userData) setUser(JSON.parse(userData));
+    setLoading(false);
+  }, []);
+
+  // Sync login/logout across tabs
+  useEffect(() => {
+    const syncUser = () => {
+      const token = localStorage.getItem("token");
+      const userData = localStorage.getItem("user");
+
+      if (token && userData) {
+        setUser(JSON.parse(userData));
+      } else {
+        setUser(null);
+      }
+    };
+
+    window.addEventListener("storage", syncUser);
+    return () => window.removeEventListener("storage", syncUser);
+  }, []);
+
+  // Fetch notifications (if logged)
+  const fetchNotifications = async () => {
+    const token = localStorage.getItem("token");
+    if (!token) return;
+
+    try {
+      const res = await fetch("http://localhost:4000/client/notifications", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data);
+        setUnreadCount(data.filter((n: any) => !n.isRead).length);
+      }
+    } catch (err) {
+      console.error("Error cargando notificaciones:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (user) fetchNotifications();
+  }, [user]);
+
+  const logout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    window.dispatchEvent(new Event("storage"));
+    setUser(null);
+    setOpenMenu(false);
+    router.push("/");
+  };
+
+  if (loading) return null;
+
+  return (
+    <header className="w-full bg-white shadow-sm py-4 px-8 flex justify-between items-center sticky top-0 z-50">
+
+      {/* LOGO */}
+      <div
+        className="flex items-center gap-2 cursor-pointer"
+        onClick={() => router.push("/")}
+      >
+        <span className="text-2xl">🐾</span>
+        <h1 className="text-2xl font-bold text-teal-600">VetCare</h1>
+      </div>
+
+      {/* NAVBAR – SECCIONES PÚBLICAS */}
+      <nav className="hidden md:flex gap-8 text-gray-700 font-medium">
+        <Link href="/">Inicio</Link>
+        <Link href="/razas">Razas</Link>
+        <Link href="/vacunas">Vacunas</Link>
+        <Link href="/articulos">Artículos</Link>
+        <Link href="/evaluar">
+          <span className="text-teal-600 font-semibold hover:underline">
+            Evaluación IA
+          </span>
+        </Link>
+      </nav>
+
+      {/* DERECHA – Usuario */}
+      {!user && (
+        <div className="flex gap-4">
+          <button
+            onClick={() => router.push("/login")}
+            className="text-teal-600 font-semibold hover:underline"
+          >
+            Iniciar sesión
+          </button>
+
+          <button
+            onClick={() => router.push("/register")}
+            className="bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700"
+          >
+            Crear cuenta
+          </button>
+        </div>
+      )}
+
+      {user && (
+        <div className="flex items-center gap-6">
+
+          {/* NOTIFICATIONS */}
+          <div className="relative">
+            <button
+              onClick={() => setOpenNotif(!openNotif)}
+              className="relative p-2 text-gray-600 hover:bg-gray-100 rounded-full transition"
+            >
+              <span className="text-2xl">🔔</span>
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {openNotif && (
+              <div className="absolute right-0 mt-3 w-80 bg-white rounded-xl border shadow-lg z-50">
+                <div className="p-3 bg-gray-50 border-b text-sm font-bold text-gray-700">
+                  Notificaciones
+                </div>
+
+                <div className="max-h-64 overflow-y-auto">
+                  {notifications.length === 0 ? (
+                    <p className="p-4 text-center text-gray-500">Sin notificaciones</p>
+                  ) : (
+                    notifications.map((notif) => (
+                      <div
+                        key={notif._id}
+                        className={`p-3 border-b cursor-pointer hover:bg-gray-50 ${
+                          !notif.isRead ? "bg-blue-50 border-l-4 border-blue-500" : ""
+                        }`}
+                      >
+                        <p className="font-semibold">{notif.title}</p>
+                        <p className="text-gray-600 text-sm">{notif.message}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* USER MENU */}
+          <div className="relative">
+            <button
+              className="flex items-center gap-2 bg-gray-100 px-4 py-2 rounded-full hover:bg-gray-200 transition cursor-pointer"
+              onClick={() => setOpenMenu(!openMenu)}
+            >
+              <span className="font-semibold">{user.name}</span>
+              <span className="text-xl">☰</span>
+            </button>
+
+            {openMenu && (
+              <div className="absolute right-0 mt-3 w-64 bg-white border shadow-lg rounded-xl py-2 z-50">
+
+                {/* ADMIN */}
+                {user.role === "admin" ? (
+                  <>
+                    <span className="px-4 py-2 text-xs font-bold text-gray-400 uppercase">
+                      Panel Veterinario
+                    </span>
+
+                    <button
+                      onClick={() => router.push("/admin/dashboard")}
+                      className="block w-full text-left px-4 py-3 hover:bg-indigo-50"
+                    >
+                      🏥 Dashboard
+                    </button>
+
+                    <button
+                      onClick={() => router.push("/admin/turnos")}
+                      className="block w-full text-left px-4 py-3 hover:bg-indigo-50"
+                    >
+                      📅 Agenda Completa
+                    </button>
+
+                    <button
+                      onClick={() => router.push("/admin/notificaciones")}
+                      className="block w-full text-left px-4 py-3 hover:bg-indigo-50"
+                    >
+                      📢 Notificaciones
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {/* USER OPTIONS */}
+                    <span className="px-4 py-2 text-xs font-bold text-gray-400 uppercase">
+                      Mi cuenta
+                    </span>
+
+                    <button
+                      onClick={() => router.push("/turnos")}
+                      className="block w-full text-left px-4 py-3 hover:bg-teal-50"
+                    >
+                      📅 Mis turnos
+                    </button>
+
+                    <button
+                      onClick={() => router.push("/mascotas")}
+                      className="block w-full text-left px-4 py-3 hover:bg-teal-50"
+                    >
+                      🐾 Mis mascotas
+                    </button>
+                  </>
+                )}
+
+                <div className="border-t my-1" />
+
+                <button
+                  onClick={logout}
+                  className="block w-full text-left px-4 py-3 text-red-600 hover:bg-red-50"
+                >
+                  🚪 Cerrar sesión
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}
+</file>
+
+<file path="src/controllers/appointment.controller.ts">
+import { Response, Request } from "express";
+import Appointment from "../models/appointment.model";
+// Importamos la interfaz para poder usar req.user
+import { AuthenticatedRequest } from "../middlewares/verifyToken";
+// CORREGIDO: "email.service" en singular
+import { sendEmailNotification } from "../services/email.services";
+
+// 1. CREAR UN TURNO (POST)
+export const createAppointment = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
+  try {
+    // A. OBTENER ID DEL USUARIO DESDE EL TOKEN (Seguro 🔒)
+    const clientId = req.user?.id;
+
+    // B. Obtener datos del formulario
+    // Nota: clientEmail lo pedimos para la demo, pero idealmente se sacaría de la DB del usuario
+    const { Mascota, date, reason, notes, clientEmail } = req.body;
+
+    // --- NUEVA VALIDACIÓN DE FECHA ---
+    const fechaTurno = new Date(date);
+    const ahora = new Date();
+
+    // Si la fecha es inválida (ej: texto random)
+    if (isNaN(fechaTurno.getTime())) {
+      return res
+        .status(400)
+        .json({ message: "La fecha ingresada no es válida" });
+    }
+
+    // Si la fecha es anterior a "ahora"
+    if (fechaTurno < ahora) {
+      return res.status(400).json({
+        message: "No puedes viajar en el tiempo 🕰️. Elige una fecha futura.",
+      });
+    }
+    // ---------------------------------
+
+    // D. Crear el objeto
+    const newAppointment = new Appointment({
+      client: clientId, // Usamos el ID seguro del token
+      Mascota,
+      date,
+      reason,
+      notes,
+    });
+
+    // E. Guardar en Base de Datos
+    const savedAppointment = await newAppointment.save();
+
+    // F. Enviar Notificación por Email 📧
+    if (clientEmail) {
+      const emailSubject = "Confirmación de Turno - VetCare 🐶";
+      const fechaFormateada = new Date(date).toLocaleDateString();
+      const emailBody = `Hola! Tu turno para "${reason}" ha sido reservado con éxito para el día: ${fechaFormateada}.`;
+
+      // No usamos await para que el usuario no espere al email
+      sendEmailNotification(clientEmail, emailSubject, emailBody);
+    }
+
+    // G. Responder éxito
+    res.status(201).json(savedAppointment);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Error al reservar el turno" });
+  }
+};
+
+// 2. LISTAR MIS TURNOS (GET - Cliente)
+export const getMyAppointments = async (
+  req: AuthenticatedRequest,
+  res: Response
+) => {
+  try {
+    // A. OBTENER ID DEL TOKEN (Seguridad 🔒)
+    // Ya no lo sacamos del body, porque en un GET no se manda body
+    const clientId = req.user?.id;
+
+    const appointments = await Appointment.find({ client: clientId })
+      .populate("Mascota", "nombre especie") // Traemos datos lindos de la mascota
+      .sort({ date: 1 }); // Ordenamos por fecha (más próximo primero)
+
+    res.json(appointments);
+  } catch (error) {
+    res.status(500).json({ message: "Error al obtener turnos" });
+  }
+};
+
+// 3. LISTAR TODOS (GET - Admin/Veterinario)
+export const getAllAppointments = async (req: Request, res: Response) => {
+  try {
+    // Buscamos TODOS (filtro vacío {})
+    const appointments = await Appointment.find({})
+      .populate("Mascota", "nombre especie raza")
+      .populate("client", "name email") // Vemos quién es el dueño
+      .sort({ date: 1 });
+
+    res.json(appointments);
+  } catch (error) {
+    res.status(500).json({ message: "Error al obtener la agenda" });
+  }
+};
+
+export const updateAppointmentStatus = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    // Validamos que el estado sea uno de los permitidos
+    const estadosValidos = [
+      "pending",
+      "confirmed",
+      "cancelled",
+      "completed",
+      "absent",
+    ];
+    if (!estadosValidos.includes(status)) {
+      return res.status(400).json({ message: "Estado inválido" });
+    }
+
+    const updatedAppointment = await Appointment.findByIdAndUpdate(
+      id,
+      { status },
+      { new: true } // Para que devuelva el documento actualizado
+    );
+
+    if (!updatedAppointment) {
+      return res.status(404).json({ message: "Turno no encontrado" });
+    }
+
+    res.json(updatedAppointment);
+  } catch (error) {
+    res.status(500).json({ message: "Error al actualizar el turno" });
+  }
+};
+</file>
+
+<file path="src/server.ts">
+import express, { Request, Response } from "express";
+import dotenv from "dotenv";
+import cors from "cors";
+
+// Configuración
+dotenv.config();
+import { connectDB } from "./config/db";
+
+// --- IMPORTS (Asegúrate de que los archivos estén en estas rutas dentro de src) ---
+import clientRoutes from "./routes/client.routes";
+import mascotaRoutes from "./routes/mascotas.routes";
+import appointmentRoutes from "./routes/appointment.routes";
+import notificationRoutes from "./routes/notification.routes";
+
+import { verifyToken } from "./middlewares/verifyToken";
+import weightRoutes from "./routes/weight.routes";
+import medicationRoutes from "./routes/medication.routes";
+import diagnosisRoutes from "./routes/diagnosis.routes";
+const PORT = 4000;
+const hostname = "localhost";
+
+const app = express();
+
+// Middlewares
+app.use(express.json());
+app.use(
+  cors({
+    origin: "http://localhost:3000", // Permite al Frontend conectarse
+    credentials: true,
+  })
+);
+
+// --- RUTAS ---
+
+// 1. Auth y Clientes (Login/Register) -> http://localhost:4000/client/...
+app.use("/client", clientRoutes);
+
+// 2. Tus Módulos
+app.use("/client/appointments", appointmentRoutes);
+app.use("/client/notifications", notificationRoutes);
+
+// 3. Mascotas (Protegidas)
+app.use("/mascotas", verifyToken, mascotaRoutes);
+app.use("/client/medications", medicationRoutes);
+app.use("/client/weights", weightRoutes);
+
+app.use("/api/diagnosis", diagnosisRoutes);
+// Test
+app.get("/", (req: Request, res: Response) => {
+  res.send("¡Backend VetCare Funcionando! 🚀");
+});
+
+// Iniciar
+app.listen(PORT, hostname, () => {
+  connectDB();
+  console.log(`✅ Server running at http://${hostname}:${PORT}/`);
+});
+
+// En src/server.ts
+
+app.use(
+  cors({
+    // Aceptamos una lista (Array) de orígenes permitidos
+    origin: ["http://localhost:3000", "http://192.168.1.15:3000"],
+    credentials: true,
+  })
+);
+</file>
+
+<file path="vetfront/app/page.tsx">
+import Link from "next/link";
+
+export default function Home() {
+  return (
+    <main className="min-h-screen bg-gray-50 text-gray-900">
+
+      {/* parte arriba */}
+      <section
+        className="relative w-full h-[520px] flex items-center"
+        style={{
+          backgroundImage:
+            "url('https://images.unsplash.com/photo-1507149833265-60c372daea22?q=80&w=1600')",
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }}
+      >
+        <div className="absolute inset-0 bg-gray-900/50" />
+
+        <div className="relative z-10 max-w-6xl mx-auto px-6">
+          <h1 className="text-5xl font-semibold text-white leading-tight max-w-2xl">
+            Cuidamos la salud de tu mascota con tecnología inteligente
+          </h1>
+
+          <p className="text-lg mt-5 text-gray-200 max-w-xl">
+            Diagnóstico asistido por IA, información confiable y herramientas
+            modernas para dueños responsables.
+          </p>
+
+          <Link href="/evaluar">
+            <button className="mt-8 px-8 py-3 bg-white text-teal-700 border border-gray-200 hover:bg-gray-100 transition shadow-sm text-lg font-medium">
+              Evaluar mi mascota
+            </button>
+          </Link>
+        </div>
+      </section>
+
+      {/* mision  */}
+      <section className="py-28 bg-white border-b border-gray-200">
+        <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-2 gap-12 items-center">
+
+          <img
+            src="https://images.unsplash.com/photo-1517849845537-4d257902454a?q=80&w=1200"
+            className="w-full h-80 object-cover shadow-lg"
+          />
+
+          <div>
+            <h2 className="text-3xl font-semibold text-gray-900">
+              Nuestra misión
+            </h2>
+            <p className="text-gray-700 text-lg mt-4 leading-relaxed">
+              Brindar herramientas profesionales basadas en inteligencia
+              artificial para cuidar la salud de tu mascota con precisión,
+              simplicidad y confianza.
+            </p>
+          </div>
+
+        </div>
+      </section>
+
+      {/* Arts tarjeta prof */}
+      <section className="py-28 bg-gray-50">
+  <div className="max-w-6xl mx-auto px-6">
+
+    <h2 className="text-4xl font-bold text-gray-900 mb-16 text-center">
+      Consejos y guías para el cuidado de tu mascota
+    </h2>
+
+    <div className="space-y-10">
+
+      {[
+        {
+          title: "¿Cómo saber si mi mascota tiene fiebre?",
+          text: "Aprendé los síntomas más frecuentes y cuándo preocuparte.",
+          img: "https://images.unsplash.com/photo-1558788353-f76d92427f16?q=80&w=1600",
+          tag: "Salud"
+        },
+        {
+          title: "Cuándo es urgente ir al veterinario",
+          text: "Guía práctica para identificar señales críticas.",
+          img: "https://images.unsplash.com/photo-1507149833265-60c372daea22?q=80&w=1600",
+          tag: "Emergencias"
+        },
+        {
+          title: "Alimentos peligrosos para perros y gatos",
+          text: "Lista de comidas comunes que pueden causar daño serio.",
+          img: "https://images.unsplash.com/photo-1517841905240-472988babdf9?q=80&w=1600",
+          tag: "Nutrición"
+        }
+      ].map((art, idx) => (
+        <div
+          key={idx}
+          className="grid grid-cols-1 md:grid-cols-3 bg-white border border-gray-200 shadow-md hover:shadow-xl transition group"
+        >
+          {/* Imagen */}
+          <div className="h-60 md:h-full overflow-hidden">
+            <img
+              src={art.img}
+              alt={art.title}
+              className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+            />
+          </div>
+
+          {/* Texto */}
+          <div className="col-span-2 p-8 flex flex-col justify-center">
+            <span className="text-sm uppercase tracking-wide text-teal-600 font-semibold">
+              {art.tag}
+            </span>
+
+            <h3 className="text-3xl font-semibold text-gray-900 mt-2 group-hover:text-teal-700 transition">
+              {art.title}
+            </h3>
+
+            <p className="text-gray-600 mt-3 text-lg">
+              {art.text}
+            </p>
+
+            <Link href="/articulos">
+              <span className="text-teal-700 font-semibold inline-block mt-5 hover:underline">
+                Leer más →
+              </span>
+            </Link>
+          </div>
+        </div>
+      ))}
+
+    </div>
+
+  </div>
+</section>
+
+
+      {/* eval */}
+      <section
+        className="py-28 px-6 text-center text-white"
+        style={{
+          background:
+            "linear-gradient(135deg, #0E9E8F, #0B8578)",
+        }}
+      >
+        <h2 className="text-4xl font-semibold">
+          Evaluá la salud de tu mascota con IA
+        </h2>
+
+        <p className="mt-4 text-lg text-white/90 max-w-2xl mx-auto">
+          Resultados en segundos. Basado en cientos de casos reales y análisis veterinarios.
+        </p>
+
+        <Link href="/evaluar">
+          <button className="mt-8 px-10 py-3 bg-white text-teal-700 border border-gray-200 hover:bg-gray-100 transition shadow-sm text-lg font-medium">
+            Evaluar ahora
+          </button>
+        </Link>
+      </section>
+      {/* PREVIEW RAZAS – ESTILO EDITORIAL */}
+<section className="py-32 bg-white border-t border-gray-200">
+  <div className="max-w-6xl mx-auto px-6">
+
+    {/* TÍTULO */}
+    <div className="max-w-3xl">
+      <h2 className="text-3xl font-semibold text-gray-900">
+        Razas y cuidados según el perfil de tu mascota
+      </h2>
+      <p className="mt-4 text-lg text-gray-600">
+        Cada raza presenta necesidades específicas en cuanto a salud,
+        comportamiento y actividad física. Conocerlas es fundamental
+        para una tenencia responsable.
+      </p>
+    </div>
+
+    {/* BLOQUES */}
+    <div className="mt-20 space-y-16">
+
+      {/* ITEM */}
+      <div className="grid md:grid-cols-2 gap-12 items-center">
+        <div className="h-72 bg-gray-200 flex items-center justify-center text-gray-500">
+          Imagen
+        </div>
+        <div>
+          <h3 className="text-2xl font-medium text-gray-900">
+            Labrador Retriever
+          </h3>
+          <p className="mt-4 text-gray-600 max-w-xl">
+            Raza activa y sociable, ideal para familias. Requiere
+            ejercicio diario y control de peso para prevenir
+            problemas articulares.
+          </p>
+        </div>
+      </div>
+
+      {/* ITEM */}
+      <div className="grid md:grid-cols-2 gap-12 items-center">
+        <div className="h-72 bg-gray-200 flex items-center justify-center text-gray-500 md:order-2">
+          Imagen
+        </div>
+        <div>
+          <h3 className="text-2xl font-medium text-gray-900">
+            Bulldog Francés
+          </h3>
+          <p className="mt-4 text-gray-600 max-w-xl">
+            De temperamento tranquilo y afectuoso. Necesita
+            cuidados respiratorios específicos y evitar
+            la exposición prolongada al calor.
+          </p>
+        </div>
+      </div>
+
+      {/* ITEM */}
+      <div className="grid md:grid-cols-2 gap-12 items-center">
+        <div className="h-72 bg-gray-200 flex items-center justify-center text-gray-500">
+          Imagen
+        </div>
+        <div>
+          <h3 className="text-2xl font-medium text-gray-900">
+            Gato Siamés
+          </h3>
+          <p className="mt-4 text-gray-600 max-w-xl">
+            Raza felina muy sociable y vocal. Requiere
+            estimulación mental constante y fuerte vínculo
+            con sus cuidadores.
+          </p>
+        </div>
+      </div>
+
+    </div>
+
+    {/* CTA */}
+    <div className="mt-24 flex flex-col md:flex-row gap-6 items-center">
+      <a
+        href="/razas"
+        className="inline-block px-12 py-4 bg-teal-700 text-white font-medium hover:bg-teal-800 transition"
+      >
+        Ver todas las razas
+      </a>
+
+      <a
+        href="/evaluar"
+        className="text-teal-700 font-medium hover:underline"
+      >
+        Evaluar la salud de mi mascota
+      </a>
+    </div>
+
+  </div>
+</section>
+      
+      {/* footer */}
+      <footer className="bg-teal-900 text-teal-100 pt-16 pb-10 border-t border-teal-800">
+
+  <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 md:grid-cols-4 gap-12">
+
+    
+    <div>
+      <h3 className="text-xl font-semibold text-white">VetCare</h3>
+      <p className="mt-4 text-gray-400 leading-relaxed">
+        Plataforma inteligente para evaluar y mejorar la salud de tu mascota.
+        Tecnología moderna al servicio del bienestar animal.
+      </p>
+    </div>
+
+    
+    <div>
+      <h4 className="text-lg font-semibold text-white">Navegación</h4>
+      <ul className="mt-4 space-y-2">
+        <li><a href="/" className="hover:text-white transition">Inicio</a></li>
+        <li><a href="/articulos" className="hover:text-white transition">Artículos</a></li>
+        <li><a href="/mascotas" className="hover:text-white transition">Mis mascotas</a></li>
+        <li><a href="/turnos" className="hover:text-white transition">Turnos</a></li>
+      </ul>
+    </div>
+
+  
+    <div>
+      <h4 className="text-lg font-semibold text-white">Recursos</h4>
+      <ul className="mt-4 space-y-2">
+        <li><a href="/vacunas" className="hover:text-white transition">Guía de vacunas</a></li>
+        <li><a href="/razas" className="hover:text-white transition">Razas y cuidados</a></li>
+        <li><a href="/evaluar" className="hover:text-white transition">Evaluación IA</a></li>
+        <li><a href="/soporte" className="hover:text-white transition">Soporte</a></li>
+      </ul>
+    </div>
+
+    
+    <div>
+      <h4 className="text-lg font-semibold text-white">Contacto</h4>
+      <ul className="mt-4 space-y-2">
+        <li className="text-gray-400">vetcare.contacto@gmail.com</li>
+        <li className="text-gray-400">Lun–Vie 9:00 a 18:00</li>
+        <li className="text-gray-400">Soporte técnico y consultas</li>
+      </ul>
+    </div>
+
+  </div>
+
+  
+  <div className="border-t border-gray-800 mt-12 pt-6 text-center text-gray-500 text-sm">
+    © {new Date().getFullYear()} VetCare — Todos los derechos reservados.
+  </div>
+</footer>
+    </main>
+  );
+}
+</file>
+
+<file path="package.json">
+{
+  "name": "proyectodl",
+  "version": "1.0.0",
+  "description": "",
+  "license": "ISC",
+  "author": "nazareno",
+  "type": "commonjs",
+  "main": "src/server.ts",
+  "scripts": {
+    "start": "ts-node src/server.ts",
+    "dev": "ts-node src/server.ts"
+  },
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.2.1",
+    "nodemailer": "^6.9.13"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.6",
+    "@types/ms": "^2.1.0",
+    "@types/node": "^20.11.24",
+    "@types/nodemailer": "^6.4.14",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3"
+  }
+}
+</file>
+
+</files>
