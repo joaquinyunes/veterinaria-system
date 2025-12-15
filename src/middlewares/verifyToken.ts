@@ -1,43 +1,46 @@
-import jwt from "jsonwebtoken";
 import { Request, Response, NextFunction } from "express";
+import jwt from "jsonwebtoken";
 
-const JWT_SECRET = "nznznz123";
+// Definimos la interfaz para que TS sepa qué trae el token
 export interface AuthenticatedRequest extends Request {
   user?: any;
 }
 
 export const verifyToken = (
-  req: AuthenticatedRequest,
+  req: AuthenticatedRequest | any,
   res: Response,
   next: NextFunction
 ) => {
-  const token = req.headers.authorization?.split(" ")[1];
+  const token = req.header("Authorization")?.split(" ")[1];
 
-  if (!token) return res.status(401).json({ message: "Token not provided" });
+  if (!token) {
+    return res.status(401).json({ message: "Acceso denegado. No hay token." });
+  }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET!);
-    req.user = decoded as any;
+    const verified = jwt.verify(token, process.env.JWT_SECRET || "secretKey");
+    req.user = verified;
     next();
-  } catch (err) {
-    res.status(401).json({ message: "Invalid token" });
+  } catch (error) {
+    res.status(400).json({ message: "Token inválido." });
   }
 };
 
-// ... (código existente de verifyToken) ...
-
-// Nuevo Middleware: Solo deja pasar si es 'admin'
-export const isAdmin = (
-  req: AuthenticatedRequest,
+// 👇 ESTA ES LA FUNCIÓN QUE TE FALTABA
+export const isVeterinarian = (
+  req: AuthenticatedRequest | any,
   res: Response,
   next: NextFunction
 ) => {
-  // Verificamos si el usuario del token tiene el rol 'admin'
-  if (req.user?.role !== "admin") {
-    return res.status(403).json({
-      message: "⛔ Acceso denegado: Se requiere rol de Veterinario/Admin",
-    });
+  // Verificamos si existe el usuario y si su rol es admin o veterinario
+  if (
+    req.user &&
+    (req.user.role === "veterinarian" || req.user.role === "admin")
+  ) {
+    next(); // Tiene permiso, puede pasar
+  } else {
+    return res
+      .status(403)
+      .json({ message: "Acceso denegado. Se requiere ser Veterinario." });
   }
-  // Si es admin, pase usted
-  next();
 };

@@ -1,7 +1,7 @@
 import express, { Request, Response } from "express";
 import dotenv from "dotenv";
 import cors from "cors";
-
+import path from "path"; // <--- Importa esto
 // Configuración
 dotenv.config();
 import { connectDB } from "./config/db";
@@ -33,6 +33,7 @@ app.use(
   })
 );
 
+app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
 // --- RUTAS ---
 
 // Auth y Clientes

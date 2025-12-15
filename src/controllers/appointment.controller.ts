@@ -1,144 +1,91 @@
-import { Response, Request } from "express";
+import { Request, Response } from "express";
 import Appointment from "../models/appointment.model";
-import Notification from "../models/notification.model"; // Importar Notificaciones
-import User from "../models/usuario.model"; // Importar Usuario para buscar al admin
-import { AuthenticatedRequest } from "../middlewares/verifyToken";
-import { sendEmailNotification } from "../services/email.services";
+import { z } from "zod";
 
-//  CREAR UN TURNO
+// 1. Esquema de validación (Se mantiene igual, esto valida lo que viene del Front)
+const AppointmentSchema = z.object({
+  date: z.string().refine((val) => !isNaN(Date.parse(val)), {
+    message: "La fecha debe ser válida",
+  }),
+  time: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, {
+    message: "La hora debe tener formato HH:MM",
+  }),
+  reason: z.string().min(5, "El motivo debe tener al menos 5 caracteres"),
+  petId: z.string().min(1, "Debes seleccionar una mascota"),
+  veterinarianId: z.string().optional(),
+});
+
 export const createAppointment = async (
-  req: AuthenticatedRequest,
+  req: Request | any,
   res: Response
-) => {
+): Promise<void> => {
   try {
-    const clientId = req.user?.id;
-    const { Mascota, date, reason, notes, clientEmail } = req.body;
+    const validation = AppointmentSchema.safeParse(req.body);
 
-    const fechaTurno = new Date(date);
-    const ahora = new Date();
-
-    if (isNaN(fechaTurno.getTime()) || fechaTurno < ahora) {
-      return res.status(400).json({ message: "Fecha inválida o pasada." });
-    }
-
-    // Crear el Turno
-    const newAppointment = new Appointment({
-      client: clientId,
-      Mascota,
-      date,
-      reason,
-      notes,
-    });
-    const savedAppointment = await newAppointment.save();
-
-    // NOTIFICACIÓN PARA EL ADMIN
-    // buscamos quién es el admin en la base de datos
-    const adminUser = await User.findOne({ role: "admin" });
-
-    if (adminUser) {
-      //  le creamos la notificación
-      await Notification.create({
-        client: adminUser._id, // Se la asignamos al Admin
-        title: "📅 Nuevo Turno Solicitado",
-        message: `Un cliente ha reservado turno para el ${new Date(
-          date
-        ).toLocaleDateString()} por "${reason}".`,
-        type: "info",
-        isRead: false,
+    if (!validation.success) {
+      res.status(400).json({
+        message: "Datos inválidos",
+        errors: validation.error.format(),
       });
+      return;
     }
 
-    //Email al Cliente
-    if (clientEmail) {
-      sendEmailNotification(
-        clientEmail,
-        "Turno Solicitado",
-        "Tu solicitud fue recibida."
-      );
+    const { date, time, reason, petId, veterinarianId } = validation.data;
+    const userId = req.user.id;
+
+    // Verificamos duplicados
+    const existing = await Appointment.findOne({ date, time, veterinarianId });
+    if (existing) {
+      res.status(409).json({ message: "Ya existe un turno en ese horario." });
+      return;
     }
 
-    res.status(201).json(savedAppointment);
+    // ✅ AQUÍ ESTABA EL ERROR: Mapeamos los nombres correctamente
+    const newAppointment = new Appointment({
+      date,
+      time,
+      reason,
+      client: userId, // En la DB se llama 'client', no 'clientId'
+      Mascota: petId, // En la DB se llama 'Mascota', no 'petId'
+      veterinarianId, // Ahora sí existe en el modelo
+      status: "pending",
+    });
+
+    await newAppointment.save();
+    res.status(201).json(newAppointment);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Error al reservar el turno" });
+    console.error("Error creando turno:", error);
+    res.status(500).json({ message: "Error interno del servidor" });
   }
 };
 
-// LISTAR MIS TURNOS
-export const getMyAppointments = async (
-  req: AuthenticatedRequest,
-  res: Response
-) => {
+// Obtener turnos del cliente
+export const getAppointments = async (req: Request | any, res: Response) => {
   try {
-    const clientId = req.user?.id;
-    const appointments = await Appointment.find({ client: clientId })
-      .populate("Mascota", "nombre especie")
-      .sort({ date: 1 });
+    const appointments = await Appointment.find({
+      client: req.user.id, // Buscamos por 'client'
+    })
+      .populate("Mascota", "nombre especie raza") // ✅ Populate correcto (campo 'Mascota')
+      .populate("veterinarianId", "name"); // ✅ Populate del médico
+
     res.json(appointments);
   } catch (error) {
+    console.error(error);
     res.status(500).json({ message: "Error al obtener turnos" });
   }
 };
 
-// LISTAR TODOS
-export const getAllAppointments = async (req: Request, res: Response) => {
+// ⚠️ AGREGAR ESTO TAMBIÉN: Obtener TODOS los turnos (Para el Admin/Calendario)
+export const getAllAppointments = async (req: Request | any, res: Response) => {
   try {
-    const appointments = await Appointment.find({})
-      .populate("Mascota", "nombre especie raza")
+    // El admin necesita ver TODO
+    const appointments = await Appointment.find()
+      .populate("Mascota", "nombre especie")
       .populate("client", "name email")
-      .sort({ date: 1 });
+      .populate("veterinarianId", "name");
+
     res.json(appointments);
   } catch (error) {
-    res.status(500).json({ message: "Error al obtener la agenda" });
-  }
-};
-
-// ACTUALIZAR ESTADO
-export const updateAppointmentStatus = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const { status } = req.body; // "confirmed", "cancelled"
-
-    const updatedAppointment = await Appointment.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true }
-    );
-
-    if (!updatedAppointment) {
-      return res.status(404).json({ message: "Turno no encontrado" });
-    }
-
-    let notifTitle = "";
-    let notifMessage = "";
-    let notifType = "info";
-
-    if (status === "confirmed") {
-      notifTitle = " Turno Confirmado";
-      notifMessage = `El veterinario confirmó tu turno para el ${new Date(
-        updatedAppointment.date
-      ).toLocaleDateString()}. ¡Te esperamos!`;
-      notifType = "success";
-    } else if (status === "cancelled") {
-      notifTitle = "❌ Turno Cancelado";
-      notifMessage =
-        "Tu turno ha sido cancelado. Por favor contáctanos o reserva uno nuevo.";
-      notifType = "error";
-    }
-
-    // Enviar notificación al cliente
-    if (notifTitle) {
-      await Notification.create({
-        client: updatedAppointment.client,
-        title: notifTitle,
-        message: notifMessage,
-        type: notifType as any,
-        isRead: false,
-      });
-    }
-
-    res.json(updatedAppointment);
-  } catch (error) {
-    res.status(500).json({ message: "Error al actualizar el turno" });
+    res.status(500).json({ message: "Error al obtener agenda completa" });
   }
 };

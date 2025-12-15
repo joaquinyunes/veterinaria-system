@@ -1,72 +1,68 @@
 "use client";
-import React, { useState, useRef, useEffect, FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
-// Interfaces para TypeScript
-interface Message {
-  role: "user" | "model";
-  text: string;
-}
-
-interface HistoryPayloadItem {
-  role: "user" | "model";
-  parts: [{ text: string }];
-}
-
-// 👇 IMPORTANTE: Esta función DEBE tener "export default"
 export default function EvaluarPage() {
-  const router = useRouter();
-
-  // Estado inicial con saludo
-  const [messages, setMessages] = useState<Message[]>([
+  const [messages, setMessages] = useState<any[]>([
     {
       role: "model",
-      text: "¡Hola! Soy VetCare AI 🐾. ¿En qué puedo ayudarte con tu mascota hoy?",
+      text: "¡Hola! Soy VetCare AI. 🤖 Selecciona una mascota para tener un diagnóstico más preciso.",
     },
   ]);
-  const [inputMessage, setInputMessage] = useState<string>("");
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  // Referencia para el auto-scroll
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  // Estado para mascotas y selección
+  const [pets, setPets] = useState<any[]>([]);
+  const [selectedPetId, setSelectedPetId] = useState<string>("");
 
-  // Scroll automático al final
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
+  // 1. Cargar mascotas del usuario al iniciar
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    const fetchPets = async () => {
+      const token = localStorage.getItem("token");
+      if (token) {
+        try {
+          const res = await fetch("http://localhost:4000/api/mascotas", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setPets(data);
+          }
+        } catch (err) {
+          console.error("Error cargando mascotas", err);
+        }
+      }
+    };
+    fetchPets();
+  }, []);
 
-  // Enviar mensaje
-  const sendMessage = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!inputMessage.trim() || isLoading) return;
+  const sendMessage = async () => {
+    if (!input.trim()) return;
 
-    const token = localStorage.getItem("token");
-    if (!token) {
-      alert("Debes iniciar sesión para usar el chat AI.");
-      router.push("/login");
-      return;
-    }
-
-    // 1. Mostrar mensaje del usuario
-    const newMessage: Message = { role: "user", text: inputMessage.trim() };
-    const newMessages = [...messages, newMessage];
-
-    setMessages(newMessages);
-    setInputMessage("");
-    setIsLoading(true);
+    const userMsg = { role: "user", text: input };
+    setMessages((prev) => [...prev, userMsg]);
+    setLoading(true);
+    setInput("");
 
     try {
-      // 2. Preparar historial para el Backend
-      const historyPayload: HistoryPayloadItem[] = newMessages.map((msg) => ({
-        role: msg.role === "user" ? "user" : "model",
-        parts: [{ text: msg.text }],
+      const token = localStorage.getItem("token");
+
+      // Preparamos el historial para enviarlo (formato de Gemini)
+      const apiHistory = messages.map((m) => ({
+        role: m.role,
+        parts: [{ text: m.text }],
       }));
 
-      // 3. Petición al Backend
       const res = await fetch("http://localhost:4000/api/ia/query", {
         method: "POST",
         headers: {
@@ -74,120 +70,111 @@ export default function EvaluarPage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          message: newMessage.text,
-          history: historyPayload.slice(0, -1), // Enviamos historial previo
+          message: input,
+          history: apiHistory,
+          petId: selectedPetId, // ✅ ENVIAMOS LA MASCOTA SELECCIONADA
         }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        const aiResponse: Message = { role: "model", text: data.response };
-        setMessages((prev) => [...prev, aiResponse]);
-      } else {
-        const errorData = await res.json();
-        throw new Error(errorData.message || "Error del servidor");
-      }
+      const data = await res.json();
+
+      const botMsg = { role: "model", text: data.response };
+      setMessages((prev) => [...prev, botMsg]);
     } catch (error) {
-      console.error("Error al enviar mensaje:", error);
+      console.error(error);
       setMessages((prev) => [
         ...prev,
-        {
-          role: "model",
-          text: "⚠️ Lo siento, tuve un problema de conexión. Intenta de nuevo.",
-        },
+        { role: "model", text: "Error de conexión con la IA." },
       ]);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-8 flex justify-center items-center font-sans">
-      <div className="w-full max-w-4xl bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col h-[85vh] border border-gray-200">
-        {/* HEADER DEL CHAT */}
-        <div className="bg-teal-600 p-4 flex items-center gap-4 text-white shadow-md z-10">
-          <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center text-2xl shadow">
-            🤖
-          </div>
-          <div>
-            <h1 className="font-bold text-lg">Asistente VetCare AI</h1>
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  isLoading ? "bg-yellow-400 animate-pulse" : "bg-green-400"
-                }`}
-              ></span>
-              <p className="text-xs text-teal-100">
-                {isLoading ? "Escribiendo..." : "En línea"}
-              </p>
-            </div>
-          </div>
-        </div>
+    <div className="max-w-3xl mx-auto p-4 flex flex-col h-[85vh]">
+      <h1 className="text-2xl font-bold mb-4 text-teal-700 flex items-center gap-2">
+        🩺 Consulta Veterinaria IA
+      </h1>
 
-        {/* ÁREA DE MENSAJES */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50">
-          {messages.map((msg, index) => (
+      {/* 🟢 SELECTOR DE MASCOTA */}
+      <div className="mb-4 bg-white p-4 rounded-xl shadow-sm border flex items-center gap-4">
+        <span className="font-bold text-gray-700">Analizar a:</span>
+        <div className="w-64">
+          <Select onValueChange={setSelectedPetId} value={selectedPetId}>
+            <SelectTrigger>
+              <SelectValue placeholder="Selecciona una mascota..." />
+            </SelectTrigger>
+            <SelectContent>
+              {pets.map((pet) => (
+                <SelectItem key={pet._id} value={pet._id}>
+                  {pet.name} ({pet.species})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {!selectedPetId && (
+          <span className="text-xs text-orange-500 font-medium">
+            ⚠ Selecciona una para usar su historial
+          </span>
+        )}
+      </div>
+
+      {/* 💬 CHAT AREA */}
+      <Card className="flex-1 overflow-hidden flex flex-col shadow-md border-teal-100">
+        <CardContent className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50">
+          {messages.map((msg, i) => (
             <div
-              key={index}
+              key={i}
               className={`flex ${
                 msg.role === "user" ? "justify-end" : "justify-start"
               }`}
             >
               <div
-                className={`max-w-[80%] p-4 rounded-2xl shadow-sm text-sm md:text-base leading-relaxed whitespace-pre-wrap ${
+                className={`max-w-[80%] p-3 rounded-2xl shadow-sm text-sm ${
                   msg.role === "user"
                     ? "bg-teal-600 text-white rounded-br-none"
                     : "bg-white text-gray-800 border border-gray-200 rounded-bl-none"
                 }`}
               >
-                {msg.text}
+                {/* Renderizamos saltos de línea y negritas básicas */}
+                <p className="whitespace-pre-wrap leading-relaxed">
+                  {msg.text}
+                </p>
               </div>
             </div>
           ))}
-          {isLoading && (
+          {loading && (
             <div className="flex justify-start">
-              <div className="bg-white p-4 rounded-2xl rounded-bl-none border border-gray-200 shadow-sm">
-                <div className="flex gap-1">
-                  <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></span>
-                  <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce delay-100"></span>
-                  <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce delay-200"></span>
-                </div>
+              <div className="bg-gray-200 text-gray-500 p-3 rounded-2xl text-xs animate-pulse">
+                Analizando historial clínico... 🧠
               </div>
             </div>
           )}
-          <div ref={messagesEndRef} />
-        </div>
+        </CardContent>
 
-        {/* INPUT AREA */}
-        <div className="p-4 bg-white border-t border-gray-200">
-          <form onSubmit={sendMessage} className="flex gap-3">
-            <input
-              type="text"
-              className="flex-1 border border-gray-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-teal-500 transition shadow-inner"
-              placeholder="Pregunta sobre síntomas, razas, cuidados..."
-              value={inputMessage}
-              onChange={(e) => setInputMessage(e.target.value)}
-              disabled={isLoading}
-            />
-            <button
-              type="submit"
-              disabled={isLoading || !inputMessage.trim()}
-              className={`px-6 py-3 rounded-xl font-bold text-white transition shadow-lg flex items-center gap-2 ${
-                isLoading || !inputMessage.trim()
-                  ? "bg-gray-300 cursor-not-allowed"
-                  : "bg-teal-600 hover:bg-teal-700 hover:scale-105 active:scale-95"
-              }`}
-            >
-              <span>Enviar</span>
-              <span>🚀</span>
-            </button>
-          </form>
-          <p className="text-center text-xs text-gray-400 mt-2">
-            La IA puede cometer errores. Ante una emergencia, acude a un
-            veterinario real.
-          </p>
+        <div className="p-4 bg-white border-t flex gap-2">
+          <Input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={
+              selectedPetId
+                ? `Pregunta sobre la salud de tu mascota...`
+                : "Selecciona una mascota primero..."
+            }
+            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+            disabled={loading}
+          />
+          <Button
+            onClick={sendMessage}
+            disabled={loading}
+            className="bg-teal-600 hover:bg-teal-700"
+          >
+            Enviar
+          </Button>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

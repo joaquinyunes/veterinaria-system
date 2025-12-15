@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { getAllMascotas } from "../controllers/mascotaController";
 import {
   registerMascota,
   getMascotasByUser,
@@ -6,10 +7,10 @@ import {
   updateMascota,
   deleteMascota,
 } from "../controllers/mascotaController";
-import { verifyToken } from "../middlewares/verifyToken";
+import { isVeterinarian, verifyToken } from "../middlewares/verifyToken";
 
 const router = Router();
-
+router.get("/admin/all", verifyToken, isVeterinarian, getAllMascotas);
 router.post("/", verifyToken, registerMascota);
 router.get("/", verifyToken, getMascotasByUser);
 router.get("/:id", verifyToken, getMascotaById);

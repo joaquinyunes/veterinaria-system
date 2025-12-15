@@ -116,3 +116,35 @@ export const deleteMascota = async (
     return res.status(500).json({ message: "Error interno del servidor" });
   }
 };
+
+// Esta función es para el VETERINARIO (busca en TODAS las mascotas)
+export const getAllMascotas = async (
+  req: AuthenticatedRequest | any,
+  res: Response
+) => {
+  try {
+    const { search } = req.query;
+    let query: any = {};
+
+    // Si escribe algo en el buscador, filtramos por nombre, raza o especie
+    if (search) {
+      query = {
+        $or: [
+          { nombre: { $regex: search, $options: "i" } },
+          { especie: { $regex: search, $options: "i" } },
+          { raza: { $regex: search, $options: "i" } },
+        ],
+      };
+    }
+
+    // Buscamos y traemos los datos del dueño también (.populate)
+    const mascotas = await mascotaDelUsuarioModel
+      .find(query)
+      .populate("duenio", "name email"); // Asegúrate que 'duenio' coincida con tu modelo User
+
+    res.status(200).json(mascotas); // Devolvemos array directo
+  } catch (error) {
+    console.error("Error buscando mascotas:", error);
+    return res.status(500).json({ message: "Error interno del servidor" });
+  }
+};
